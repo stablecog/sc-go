@@ -53,9 +53,21 @@ func (c *RestAPI) HandleGetDisposableDomains(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	domains := shared.GetCache().DisposableEmailDomains()
+	// Optional substring filter, so callers need not page through every domain
+	if search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("search"))); search != "" {
+		matching := []string{}
+		for _, domain := range domains {
+			if strings.Contains(strings.ToLower(domain), search) {
+				matching = append(matching, domain)
+			}
+		}
+		domains = matching
+	}
+
 	render.Status(r, http.StatusOK)
 	render.JSON(w, r, BanDomainRequest{
-		Domains: shared.GetCache().DisposableEmailDomains(),
+		Domains: domains,
 	})
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/stablecog/sc-go/server/analytics"
 	"github.com/stablecog/sc-go/server/api/sse"
 	"github.com/stablecog/sc-go/server/clip"
+	"github.com/stablecog/sc-go/server/oauthserver"
 	"github.com/stablecog/sc-go/server/requests"
 	"github.com/stablecog/sc-go/server/responses"
 	"github.com/stablecog/sc-go/server/scworker"
@@ -38,6 +39,8 @@ type RestAPI struct {
 	Clip           *clip.ClipService
 	SafetyChecker  *translator.TranslatorSafetyChecker
 	SCWorker       *scworker.SCWorker
+	// Authorization server of the admin MCP endpoint, for connected apps
+	OAuth *oauthserver.Service
 	// For API key requests to track them
 	SMap *shared.SyncMap[chan requests.CogWebhookMessage]
 }

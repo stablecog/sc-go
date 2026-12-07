@@ -39,6 +39,14 @@ func ErrForbidden(w http.ResponseWriter, r *http.Request) {
 	render.JSON(w, r, &ForbiddenError)
 }
 
+func ErrForbiddenWithDescription(w http.ResponseWriter, r *http.Request, description string) {
+	render.Status(r, http.StatusForbidden)
+	render.JSON(w, r, &ErrorResponse{
+		Error:       ForbiddenError.Error,
+		Description: description,
+	})
+}
+
 var InsufficientCredits = ErrorResponse{
 	Error: "insufficient_credits",
 }

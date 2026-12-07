@@ -488,7 +488,7 @@ func (w *SCWorker) CreateVoiceover(source enttypes.SourceType,
 					return nil, nil, WorkerInternalServerError()
 				}
 
-				return nil, &initSettings, &WorkerError{http.StatusInternalServerError, fmt.Errorf(cogMsg.Error), ""}
+				return nil, &initSettings, &WorkerError{http.StatusInternalServerError, fmt.Errorf("%s", cogMsg.Error), ""}
 			}
 		case <-time.After(shared.REQUEST_COG_TIMEOUT_VOICEOVER):
 			if err := w.Repo.WithTx(func(tx *ent.Tx) error {

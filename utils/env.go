@@ -14,6 +14,14 @@ type SCEnv struct {
 	Port          int    `env:"PORT" envDefault:"8000"`
 	PublicApiUrl  string `env:"PUBLIC_API_URL" envDefault:"http://localhost:8000"` // Used for thing such as, building the webhook URL for sc-worker to send results to
 	PrivateApiUrl string `env:"PRIVATE_API_URL" envDefault:"http://localhost:13337"`
+	// Admin MCP server and its OAuth authorization server
+	OAuthIssuerUrl string `env:"OAUTH_ISSUER_URL"`                           // Public origin of this API, e.g. https://api.stablecog.com. Falls back to PUBLIC_API_URL
+	WebUrl         string `env:"WEB_URL" envDefault:"https://stablecog.com"` // Origin of the web app, which serves the OAuth consent page
+	// Loki. The services push their logs to LOKI_PUSH_URL; the admin log
+	// endpoints query the same Loki unless LOKI_QUERY_URL points elsewhere.
+	LokiPushUrl  string `env:"LOKI_PUSH_URL"`
+	LokiQueryUrl string `env:"LOKI_QUERY_URL"` // Optional base URL of the Loki HTTP API, e.g. https://user:pass@loki.example.com
+	LokiToken    string `env:"LOKI_TOKEN"`     // Optional, sent as the token query parameter
 	// Content moderation and translator
 	OpenAIApiKey        string `env:"OPENAI_API_KEY"`
 	PrivateLinguaAPIUrl string `env:"PRIVATE_LINGUA_API_URL"` // Corresponds to sc-go/language server
@@ -155,6 +163,32 @@ func (e *SCEnv) GetURLFromAudioFilePath(s3UrlStr string) string {
 	baseUrl := EnsureTrailingSlash(e.BucketVoiceverUrl)
 
 	return baseUrl + s3UrlStr
+}
+
+// GetOAuthIssuerUrl is the origin MCP clients see as the authorization server
+// and resource, without a trailing slash.
+func (e *SCEnv) GetOAuthIssuerUrl() string {
+	if e.OAuthIssuerUrl != "" {
+		return strings.TrimRight(e.OAuthIssuerUrl, "/")
+	}
+	return strings.TrimRight(e.PublicApiUrl, "/")
+}
+
+// GetLokiQueryUrl is the base URL of the Loki HTTP API: LOKI_QUERY_URL, or
+// else the origin of LOKI_PUSH_URL with its credentials, which Go's HTTP
+// client sends as basic auth. Empty when neither is set.
+func (e *SCEnv) GetLokiQueryUrl() string {
+	if e.LokiQueryUrl != "" {
+		return strings.TrimRight(e.LokiQueryUrl, "/")
+	}
+	if e.LokiPushUrl == "" {
+		return ""
+	}
+	push, err := url.Parse(e.LokiPushUrl)
+	if err != nil || push.Scheme == "" || push.Host == "" {
+		return ""
+	}
+	return (&url.URL{Scheme: push.Scheme, User: push.User, Host: push.Host}).String()
 }
 
 func (e *SCEnv) GetCorsOrigins() []string {

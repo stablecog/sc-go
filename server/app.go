@@ -38,7 +38,9 @@ import (
 	"github.com/stablecog/sc-go/server/api/sse"
 	"github.com/stablecog/sc-go/server/clip"
 	"github.com/stablecog/sc-go/server/discord"
+	"github.com/stablecog/sc-go/server/mcp"
 	"github.com/stablecog/sc-go/server/middleware"
+	"github.com/stablecog/sc-go/server/oauthserver"
 	"github.com/stablecog/sc-go/server/requests"
 	"github.com/stablecog/sc-go/server/responses"
 	"github.com/stablecog/sc-go/server/scworker"
@@ -1092,6 +1094,19 @@ func main() {
 	// Create controller
 	apiTokenSmap := shared.NewSyncMap[chan requests.CogWebhookMessage]()
 	safetyChecker := translator.NewTranslatorSafetyChecker(ctx, utils.GetEnv().OpenAIApiKey, false, redis)
+	// Authorization server of the admin MCP endpoint
+	oauthService := oauthserver.NewService(
+		repo,
+		oauthserver.NewMetadataFetcher(oauthserver.DefaultIPPolicy, redis.Client),
+		utils.GetEnv().GetOAuthIssuerUrl(),
+		utils.GetEnv().WebUrl,
+	)
+	s.Every(1).Hour().StartAt(time.Now().Add(5 * time.Minute)).Do(func() {
+		if err := oauthService.Cleanup(); err != nil {
+			log.Error("Error cleaning up oauth data", "err", err)
+		}
+	})
+
 	hc := rest.RestAPI{
 		Client:         &http.Client{Timeout: 10 * time.Second},
 		Repo:           repo,
@@ -1105,6 +1120,7 @@ func main() {
 		Clip:           clip.NewClipService(redis, safetyChecker),
 		SMap:           apiTokenSmap,
 		SafetyChecker:  safetyChecker,
+		OAuth:          oauthService,
 		SCWorker: &scworker.SCWorker{
 			Repo:           repo,
 			Redis:          redis,
@@ -1203,6 +1219,11 @@ func main() {
 	// Routes
 	app.Get("/", hc.HandleHealth)
 	app.Handle("/metrics", middleware.BasicAuth(promhttp.Handler(), "user", "password", "Authentication required"))
+
+	// Admin MCP server, and the OAuth endpoints its clients authorize with.
+	// Tool calls are dispatched in process to the admin routes below.
+	oauthserver.NewHandler(oauthService).Mount(app, mw.RateLimit)
+	mcp.New(mcp.Options{OAuth: oauthService, Repo: repo, Router: app, Version: Version}).Mount(app, mw.RateLimit)
 	// app.Get("/clipq", hc.HandleClipQSearch)
 	app.Route("/v1", func(r chi.Router) {
 		r.Get("/health", hc.HandleHealth)
@@ -1353,51 +1374,18 @@ func main() {
 
 			// Delete account
 			r.Post("/account/schedule-for-deletion", hc.HandleScheduleUserForDeletion)
+
+			// Connected apps (admin MCP clients) and the consent page behind them
+			r.Get("/connected-apps", hc.HandleListConnectedApps)
+			r.Delete("/connected-apps", hc.HandleRevokeConnectedApp)
+			r.Get("/connected-apps/client", hc.HandleGetConnectedAppClient)
+			r.Post("/connected-apps/approve", hc.HandleApproveConnectedApp)
+			r.Post("/connected-apps/deny", hc.HandleDenyConnectedApp)
 		})
 
-		// Admin only routes
+		// Admin only routes, also served as tools by the admin MCP server
 		r.Route("/admin", func(r chi.Router) {
-			r.Route("/gallery", func(r chi.Router) {
-				r.Use(mw.AuthMiddleware(middleware.AuthLevelGalleryAdmin))
-				r.Use(middleware.Logger)
-				r.Put("/", hc.HandleReviewGallerySubmission)
-			})
-			r.Route("/outputs", func(r chi.Router) {
-				// TODO - this is auth level gallery admin, but delete route manually enforces super admin
-				r.Use(mw.AuthMiddleware(middleware.AuthLevelGalleryAdmin))
-				r.Use(middleware.Logger)
-				r.Delete("/", hc.HandleDeleteGenerationOutput)
-				r.Get("/", hc.HandleQueryGenerationsForAdmin)
-			})
-			r.Route("/users", func(r chi.Router) {
-				r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))
-				r.Use(middleware.Logger)
-				r.Get("/", hc.HandleQueryUsers)
-				r.Post("/ban", hc.HandleBanUser)
-			})
-			r.Route("/credit", func(r chi.Router) {
-				r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))
-				r.Use(middleware.Logger)
-				r.Get("/types", hc.HandleQueryCreditTypes)
-				r.Post("/add", hc.HandleAddCreditsToUser)
-			})
-			r.Route("/domains", func(r chi.Router) {
-				r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))
-				r.Use(middleware.Logger)
-				r.Get("/disposable", hc.HandleGetDisposableDomains)
-				r.Post("/ban", hc.HandleBanDomains)
-			})
-			r.Route("/clip", func(r chi.Router) {
-				r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin, middleware.AuthLevelAPIToken))
-				r.Use(middleware.Logger)
-				r.Post("/text", hc.HandleEmbedText)
-			})
-			r.Route("/system", func(r chi.Router) {
-				r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))
-				r.Use(middleware.Logger)
-				r.Get("/status", hc.HandleSystemStatus)
-				r.Post("/change-backend", hc.HandleSystemChangeBackend)
-			})
+			hc.MountAdminRoutes(r, &mw)
 		})
 
 		// For API tokens

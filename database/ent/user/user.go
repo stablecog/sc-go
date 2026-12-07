@@ -73,6 +73,12 @@ const (
 	EdgeRoles = "roles"
 	// EdgeGenerationOutputLikes holds the string denoting the generation_output_likes edge name in mutations.
 	EdgeGenerationOutputLikes = "generation_output_likes"
+	// EdgeOauthGrants holds the string denoting the oauth_grants edge name in mutations.
+	EdgeOauthGrants = "oauth_grants"
+	// EdgeOauthAuthorizationCodes holds the string denoting the oauth_authorization_codes edge name in mutations.
+	EdgeOauthAuthorizationCodes = "oauth_authorization_codes"
+	// EdgeMcpAuditLogs holds the string denoting the mcp_audit_logs edge name in mutations.
+	EdgeMcpAuditLogs = "mcp_audit_logs"
 	// Table holds the table name of the user in the database.
 	Table = "users"
 	// GenerationsTable is the table that holds the generations relation/edge.
@@ -136,6 +142,27 @@ const (
 	GenerationOutputLikesInverseTable = "generation_output_likes"
 	// GenerationOutputLikesColumn is the table column denoting the generation_output_likes relation/edge.
 	GenerationOutputLikesColumn = "liked_by_user_id"
+	// OauthGrantsTable is the table that holds the oauth_grants relation/edge.
+	OauthGrantsTable = "oauth_grants"
+	// OauthGrantsInverseTable is the table name for the OAuthGrant entity.
+	// It exists in this package in order to avoid circular dependency with the "oauthgrant" package.
+	OauthGrantsInverseTable = "oauth_grants"
+	// OauthGrantsColumn is the table column denoting the oauth_grants relation/edge.
+	OauthGrantsColumn = "user_id"
+	// OauthAuthorizationCodesTable is the table that holds the oauth_authorization_codes relation/edge.
+	OauthAuthorizationCodesTable = "oauth_authorization_codes"
+	// OauthAuthorizationCodesInverseTable is the table name for the OAuthAuthorizationCode entity.
+	// It exists in this package in order to avoid circular dependency with the "oauthauthorizationcode" package.
+	OauthAuthorizationCodesInverseTable = "oauth_authorization_codes"
+	// OauthAuthorizationCodesColumn is the table column denoting the oauth_authorization_codes relation/edge.
+	OauthAuthorizationCodesColumn = "user_id"
+	// McpAuditLogsTable is the table that holds the mcp_audit_logs relation/edge.
+	McpAuditLogsTable = "mcp_audit_logs"
+	// McpAuditLogsInverseTable is the table name for the McpAuditLog entity.
+	// It exists in this package in order to avoid circular dependency with the "mcpauditlog" package.
+	McpAuditLogsInverseTable = "mcp_audit_logs"
+	// McpAuditLogsColumn is the table column denoting the mcp_audit_logs relation/edge.
+	McpAuditLogsColumn = "user_id"
 )
 
 // Columns holds all SQL columns for user fields.
@@ -425,6 +452,48 @@ func ByGenerationOutputLikes(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOp
 		sqlgraph.OrderByNeighborTerms(s, newGenerationOutputLikesStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByOauthGrantsCount orders the results by oauth_grants count.
+func ByOauthGrantsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newOauthGrantsStep(), opts...)
+	}
+}
+
+// ByOauthGrants orders the results by oauth_grants terms.
+func ByOauthGrants(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newOauthGrantsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByOauthAuthorizationCodesCount orders the results by oauth_authorization_codes count.
+func ByOauthAuthorizationCodesCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newOauthAuthorizationCodesStep(), opts...)
+	}
+}
+
+// ByOauthAuthorizationCodes orders the results by oauth_authorization_codes terms.
+func ByOauthAuthorizationCodes(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newOauthAuthorizationCodesStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByMcpAuditLogsCount orders the results by mcp_audit_logs count.
+func ByMcpAuditLogsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newMcpAuditLogsStep(), opts...)
+	}
+}
+
+// ByMcpAuditLogs orders the results by mcp_audit_logs terms.
+func ByMcpAuditLogs(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newMcpAuditLogsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newGenerationsStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -486,5 +555,26 @@ func newGenerationOutputLikesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(GenerationOutputLikesInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, GenerationOutputLikesTable, GenerationOutputLikesColumn),
+	)
+}
+func newOauthGrantsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(OauthGrantsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, OauthGrantsTable, OauthGrantsColumn),
+	)
+}
+func newOauthAuthorizationCodesStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(OauthAuthorizationCodesInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, OauthAuthorizationCodesTable, OauthAuthorizationCodesColumn),
+	)
+}
+func newMcpAuditLogsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(McpAuditLogsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, McpAuditLogsTable, McpAuditLogsColumn),
 	)
 }

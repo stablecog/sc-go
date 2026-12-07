@@ -42,11 +42,26 @@ type GenerationOutputLike func(*sql.Selector)
 // IPBlackList is the predicate function for ipblacklist builders.
 type IPBlackList func(*sql.Selector)
 
+// McpAuditLog is the predicate function for mcpauditlog builders.
+type McpAuditLog func(*sql.Selector)
+
 // MqLog is the predicate function for mqlog builders.
 type MqLog func(*sql.Selector)
 
 // NegativePrompt is the predicate function for negativeprompt builders.
 type NegativePrompt func(*sql.Selector)
+
+// OAuthAuthorizationCode is the predicate function for oauthauthorizationcode builders.
+type OAuthAuthorizationCode func(*sql.Selector)
+
+// OAuthClient is the predicate function for oauthclient builders.
+type OAuthClient func(*sql.Selector)
+
+// OAuthGrant is the predicate function for oauthgrant builders.
+type OAuthGrant func(*sql.Selector)
+
+// OAuthGrantToken is the predicate function for oauthgranttoken builders.
+type OAuthGrantToken func(*sql.Selector)
 
 // Prompt is the predicate function for prompt builders.
 type Prompt func(*sql.Selector)

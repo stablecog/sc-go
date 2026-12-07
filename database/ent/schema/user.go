@@ -90,6 +90,21 @@ func (User) Edges() []ent.Edge {
 			Annotations(entsql.Annotation{
 				OnDelete: entsql.Cascade,
 			}),
+		// O2M with oauth_grants (connected apps)
+		edge.To("oauth_grants", OAuthGrant.Type).
+			Annotations(entsql.Annotation{
+				OnDelete: entsql.Cascade,
+			}),
+		// O2M with oauth_authorization_codes
+		edge.To("oauth_authorization_codes", OAuthAuthorizationCode.Type).
+			Annotations(entsql.Annotation{
+				OnDelete: entsql.Cascade,
+			}),
+		// O2M with mcp_audit_logs
+		edge.To("mcp_audit_logs", McpAuditLog.Type).
+			Annotations(entsql.Annotation{
+				OnDelete: entsql.Cascade,
+			}),
 	}
 }
 

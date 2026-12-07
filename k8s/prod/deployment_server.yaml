@@ -102,3 +102,9 @@ spec:
               value: price_1Q7cwdATa0ehBYTAD0Pu3Fxw
             - name: LOKI_APPLICATION_LABEL
               value: sc-server
+            # Admin MCP server (https://api.stablecog.com/mcp). The admin log
+            # tools query Loki through LOKI_PUSH_URL from the sc-go secret.
+            - name: OAUTH_ISSUER_URL
+              value: https://api.stablecog.com
+            - name: WEB_URL
+              value: https://stablecog.com

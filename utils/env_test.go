@@ -177,3 +177,17 @@ func TestGetPathFromS3URLShortForm(t *testing.T) {
 	assert.Nil(t, err)
 	assert.Equal(t, "cc70edec-b6ff-42c5-8726-957bbd8fc212.jpeg", parsed)
 }
+
+func TestGetLokiQueryUrl(t *testing.T) {
+	e := &SCEnv{}
+	assert.Equal(t, "", e.GetLokiQueryUrl())
+
+	e.LokiPushUrl = "https://user:p%40ss@loki.example.com/loki/api/v1/push"
+	assert.Equal(t, "https://user:p%40ss@loki.example.com", e.GetLokiQueryUrl())
+
+	e.LokiQueryUrl = "https://query.example.com/"
+	assert.Equal(t, "https://query.example.com", e.GetLokiQueryUrl())
+
+	e = &SCEnv{LokiPushUrl: "not a url"}
+	assert.Equal(t, "", e.GetLokiQueryUrl())
+}

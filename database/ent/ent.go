@@ -24,8 +24,13 @@ import (
 	"github.com/stablecog/sc-go/database/ent/generationoutput"
 	"github.com/stablecog/sc-go/database/ent/generationoutputlike"
 	"github.com/stablecog/sc-go/database/ent/ipblacklist"
+	"github.com/stablecog/sc-go/database/ent/mcpauditlog"
 	"github.com/stablecog/sc-go/database/ent/mqlog"
 	"github.com/stablecog/sc-go/database/ent/negativeprompt"
+	"github.com/stablecog/sc-go/database/ent/oauthauthorizationcode"
+	"github.com/stablecog/sc-go/database/ent/oauthclient"
+	"github.com/stablecog/sc-go/database/ent/oauthgrant"
+	"github.com/stablecog/sc-go/database/ent/oauthgranttoken"
 	"github.com/stablecog/sc-go/database/ent/prompt"
 	"github.com/stablecog/sc-go/database/ent/role"
 	"github.com/stablecog/sc-go/database/ent/scheduler"
@@ -100,34 +105,39 @@ var (
 func checkColumn(table, column string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			apitoken.Table:             apitoken.ValidColumn,
-			authclient.Table:           authclient.ValidColumn,
-			bannedwords.Table:          bannedwords.ValidColumn,
-			credit.Table:               credit.ValidColumn,
-			credittype.Table:           credittype.ValidColumn,
-			deviceinfo.Table:           deviceinfo.ValidColumn,
-			disposableemail.Table:      disposableemail.ValidColumn,
-			generation.Table:           generation.ValidColumn,
-			generationmodel.Table:      generationmodel.ValidColumn,
-			generationoutput.Table:     generationoutput.ValidColumn,
-			generationoutputlike.Table: generationoutputlike.ValidColumn,
-			ipblacklist.Table:          ipblacklist.ValidColumn,
-			mqlog.Table:                mqlog.ValidColumn,
-			negativeprompt.Table:       negativeprompt.ValidColumn,
-			prompt.Table:               prompt.ValidColumn,
-			role.Table:                 role.ValidColumn,
-			scheduler.Table:            scheduler.ValidColumn,
-			thumbmarkidblacklist.Table: thumbmarkidblacklist.ValidColumn,
-			tiplog.Table:               tiplog.ValidColumn,
-			upscale.Table:              upscale.ValidColumn,
-			upscalemodel.Table:         upscalemodel.ValidColumn,
-			upscaleoutput.Table:        upscaleoutput.ValidColumn,
-			user.Table:                 user.ValidColumn,
-			usernameblacklist.Table:    usernameblacklist.ValidColumn,
-			voiceover.Table:            voiceover.ValidColumn,
-			voiceovermodel.Table:       voiceovermodel.ValidColumn,
-			voiceoveroutput.Table:      voiceoveroutput.ValidColumn,
-			voiceoverspeaker.Table:     voiceoverspeaker.ValidColumn,
+			apitoken.Table:               apitoken.ValidColumn,
+			authclient.Table:             authclient.ValidColumn,
+			bannedwords.Table:            bannedwords.ValidColumn,
+			credit.Table:                 credit.ValidColumn,
+			credittype.Table:             credittype.ValidColumn,
+			deviceinfo.Table:             deviceinfo.ValidColumn,
+			disposableemail.Table:        disposableemail.ValidColumn,
+			generation.Table:             generation.ValidColumn,
+			generationmodel.Table:        generationmodel.ValidColumn,
+			generationoutput.Table:       generationoutput.ValidColumn,
+			generationoutputlike.Table:   generationoutputlike.ValidColumn,
+			ipblacklist.Table:            ipblacklist.ValidColumn,
+			mcpauditlog.Table:            mcpauditlog.ValidColumn,
+			mqlog.Table:                  mqlog.ValidColumn,
+			negativeprompt.Table:         negativeprompt.ValidColumn,
+			oauthauthorizationcode.Table: oauthauthorizationcode.ValidColumn,
+			oauthclient.Table:            oauthclient.ValidColumn,
+			oauthgrant.Table:             oauthgrant.ValidColumn,
+			oauthgranttoken.Table:        oauthgranttoken.ValidColumn,
+			prompt.Table:                 prompt.ValidColumn,
+			role.Table:                   role.ValidColumn,
+			scheduler.Table:              scheduler.ValidColumn,
+			thumbmarkidblacklist.Table:   thumbmarkidblacklist.ValidColumn,
+			tiplog.Table:                 tiplog.ValidColumn,
+			upscale.Table:                upscale.ValidColumn,
+			upscalemodel.Table:           upscalemodel.ValidColumn,
+			upscaleoutput.Table:          upscaleoutput.ValidColumn,
+			user.Table:                   user.ValidColumn,
+			usernameblacklist.Table:      usernameblacklist.ValidColumn,
+			voiceover.Table:              voiceover.ValidColumn,
+			voiceovermodel.Table:         voiceovermodel.ValidColumn,
+			voiceoveroutput.Table:        voiceoveroutput.ValidColumn,
+			voiceoverspeaker.Table:       voiceoverspeaker.ValidColumn,
 		})
 	})
 	return columnCheck(table, column)

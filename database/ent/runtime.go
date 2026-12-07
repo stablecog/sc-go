@@ -18,8 +18,13 @@ import (
 	"github.com/stablecog/sc-go/database/ent/generationoutput"
 	"github.com/stablecog/sc-go/database/ent/generationoutputlike"
 	"github.com/stablecog/sc-go/database/ent/ipblacklist"
+	"github.com/stablecog/sc-go/database/ent/mcpauditlog"
 	"github.com/stablecog/sc-go/database/ent/mqlog"
 	"github.com/stablecog/sc-go/database/ent/negativeprompt"
+	"github.com/stablecog/sc-go/database/ent/oauthauthorizationcode"
+	"github.com/stablecog/sc-go/database/ent/oauthclient"
+	"github.com/stablecog/sc-go/database/ent/oauthgrant"
+	"github.com/stablecog/sc-go/database/ent/oauthgranttoken"
 	"github.com/stablecog/sc-go/database/ent/prompt"
 	"github.com/stablecog/sc-go/database/ent/role"
 	"github.com/stablecog/sc-go/database/ent/scheduler"
@@ -343,6 +348,16 @@ func init() {
 	ipblacklistDescID := ipblacklistFields[0].Descriptor()
 	// ipblacklist.DefaultID holds the default value on creation for the id field.
 	ipblacklist.DefaultID = ipblacklistDescID.Default.(func() uuid.UUID)
+	mcpauditlogFields := schema.McpAuditLog{}.Fields()
+	_ = mcpauditlogFields
+	// mcpauditlogDescCreatedAt is the schema descriptor for created_at field.
+	mcpauditlogDescCreatedAt := mcpauditlogFields[8].Descriptor()
+	// mcpauditlog.DefaultCreatedAt holds the default value on creation for the created_at field.
+	mcpauditlog.DefaultCreatedAt = mcpauditlogDescCreatedAt.Default.(func() time.Time)
+	// mcpauditlogDescID is the schema descriptor for id field.
+	mcpauditlogDescID := mcpauditlogFields[0].Descriptor()
+	// mcpauditlog.DefaultID holds the default value on creation for the id field.
+	mcpauditlog.DefaultID = mcpauditlogDescID.Default.(func() uuid.UUID)
 	mqlogFields := schema.MqLog{}.Fields()
 	_ = mqlogFields
 	// mqlogDescIsProcessing is the schema descriptor for is_processing field.
@@ -383,6 +398,78 @@ func init() {
 	negativepromptDescID := negativepromptFields[0].Descriptor()
 	// negativeprompt.DefaultID holds the default value on creation for the id field.
 	negativeprompt.DefaultID = negativepromptDescID.Default.(func() uuid.UUID)
+	oauthauthorizationcodeFields := schema.OAuthAuthorizationCode{}.Fields()
+	_ = oauthauthorizationcodeFields
+	// oauthauthorizationcodeDescClientURI is the schema descriptor for client_uri field.
+	oauthauthorizationcodeDescClientURI := oauthauthorizationcodeFields[6].Descriptor()
+	// oauthauthorizationcode.DefaultClientURI holds the default value on creation for the client_uri field.
+	oauthauthorizationcode.DefaultClientURI = oauthauthorizationcodeDescClientURI.Default.(string)
+	// oauthauthorizationcodeDescScope is the schema descriptor for scope field.
+	oauthauthorizationcodeDescScope := oauthauthorizationcodeFields[10].Descriptor()
+	// oauthauthorizationcode.DefaultScope holds the default value on creation for the scope field.
+	oauthauthorizationcode.DefaultScope = oauthauthorizationcodeDescScope.Default.(string)
+	// oauthauthorizationcodeDescCreatedAt is the schema descriptor for created_at field.
+	oauthauthorizationcodeDescCreatedAt := oauthauthorizationcodeFields[15].Descriptor()
+	// oauthauthorizationcode.DefaultCreatedAt holds the default value on creation for the created_at field.
+	oauthauthorizationcode.DefaultCreatedAt = oauthauthorizationcodeDescCreatedAt.Default.(func() time.Time)
+	// oauthauthorizationcodeDescID is the schema descriptor for id field.
+	oauthauthorizationcodeDescID := oauthauthorizationcodeFields[0].Descriptor()
+	// oauthauthorizationcode.DefaultID holds the default value on creation for the id field.
+	oauthauthorizationcode.DefaultID = oauthauthorizationcodeDescID.Default.(func() uuid.UUID)
+	oauthclientFields := schema.OAuthClient{}.Fields()
+	_ = oauthclientFields
+	// oauthclientDescClientURI is the schema descriptor for client_uri field.
+	oauthclientDescClientURI := oauthclientFields[4].Descriptor()
+	// oauthclient.DefaultClientURI holds the default value on creation for the client_uri field.
+	oauthclient.DefaultClientURI = oauthclientDescClientURI.Default.(string)
+	// oauthclientDescCreatedAt is the schema descriptor for created_at field.
+	oauthclientDescCreatedAt := oauthclientFields[6].Descriptor()
+	// oauthclient.DefaultCreatedAt holds the default value on creation for the created_at field.
+	oauthclient.DefaultCreatedAt = oauthclientDescCreatedAt.Default.(func() time.Time)
+	// oauthclientDescUpdatedAt is the schema descriptor for updated_at field.
+	oauthclientDescUpdatedAt := oauthclientFields[7].Descriptor()
+	// oauthclient.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	oauthclient.DefaultUpdatedAt = oauthclientDescUpdatedAt.Default.(func() time.Time)
+	// oauthclient.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	oauthclient.UpdateDefaultUpdatedAt = oauthclientDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// oauthclientDescID is the schema descriptor for id field.
+	oauthclientDescID := oauthclientFields[0].Descriptor()
+	// oauthclient.DefaultID holds the default value on creation for the id field.
+	oauthclient.DefaultID = oauthclientDescID.Default.(func() uuid.UUID)
+	oauthgrantFields := schema.OAuthGrant{}.Fields()
+	_ = oauthgrantFields
+	// oauthgrantDescClientURI is the schema descriptor for client_uri field.
+	oauthgrantDescClientURI := oauthgrantFields[5].Descriptor()
+	// oauthgrant.DefaultClientURI holds the default value on creation for the client_uri field.
+	oauthgrant.DefaultClientURI = oauthgrantDescClientURI.Default.(string)
+	// oauthgrantDescScope is the schema descriptor for scope field.
+	oauthgrantDescScope := oauthgrantFields[9].Descriptor()
+	// oauthgrant.DefaultScope holds the default value on creation for the scope field.
+	oauthgrant.DefaultScope = oauthgrantDescScope.Default.(string)
+	// oauthgrantDescCreatedAt is the schema descriptor for created_at field.
+	oauthgrantDescCreatedAt := oauthgrantFields[12].Descriptor()
+	// oauthgrant.DefaultCreatedAt holds the default value on creation for the created_at field.
+	oauthgrant.DefaultCreatedAt = oauthgrantDescCreatedAt.Default.(func() time.Time)
+	// oauthgrantDescUpdatedAt is the schema descriptor for updated_at field.
+	oauthgrantDescUpdatedAt := oauthgrantFields[13].Descriptor()
+	// oauthgrant.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	oauthgrant.DefaultUpdatedAt = oauthgrantDescUpdatedAt.Default.(func() time.Time)
+	// oauthgrant.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	oauthgrant.UpdateDefaultUpdatedAt = oauthgrantDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// oauthgrantDescID is the schema descriptor for id field.
+	oauthgrantDescID := oauthgrantFields[0].Descriptor()
+	// oauthgrant.DefaultID holds the default value on creation for the id field.
+	oauthgrant.DefaultID = oauthgrantDescID.Default.(func() uuid.UUID)
+	oauthgranttokenFields := schema.OAuthGrantToken{}.Fields()
+	_ = oauthgranttokenFields
+	// oauthgranttokenDescCreatedAt is the schema descriptor for created_at field.
+	oauthgranttokenDescCreatedAt := oauthgranttokenFields[6].Descriptor()
+	// oauthgranttoken.DefaultCreatedAt holds the default value on creation for the created_at field.
+	oauthgranttoken.DefaultCreatedAt = oauthgranttokenDescCreatedAt.Default.(func() time.Time)
+	// oauthgranttokenDescID is the schema descriptor for id field.
+	oauthgranttokenDescID := oauthgranttokenFields[0].Descriptor()
+	// oauthgranttoken.DefaultID holds the default value on creation for the id field.
+	oauthgranttoken.DefaultID = oauthgranttokenDescID.Default.(func() uuid.UUID)
 	promptFields := schema.Prompt{}.Fields()
 	_ = promptFields
 	// promptDescRanTranslation is the schema descriptor for ran_translation field.

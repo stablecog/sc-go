@@ -17,6 +17,9 @@ import (
 	"github.com/stablecog/sc-go/database/ent/credit"
 	"github.com/stablecog/sc-go/database/ent/generation"
 	"github.com/stablecog/sc-go/database/ent/generationoutputlike"
+	"github.com/stablecog/sc-go/database/ent/mcpauditlog"
+	"github.com/stablecog/sc-go/database/ent/oauthauthorizationcode"
+	"github.com/stablecog/sc-go/database/ent/oauthgrant"
 	"github.com/stablecog/sc-go/database/ent/predicate"
 	"github.com/stablecog/sc-go/database/ent/role"
 	"github.com/stablecog/sc-go/database/ent/tiplog"
@@ -28,20 +31,23 @@ import (
 // UserQuery is the builder for querying User entities.
 type UserQuery struct {
 	config
-	ctx                       *QueryContext
-	order                     []user.OrderOption
-	inters                    []Interceptor
-	predicates                []predicate.User
-	withGenerations           *GenerationQuery
-	withUpscales              *UpscaleQuery
-	withVoiceovers            *VoiceoverQuery
-	withCredits               *CreditQuery
-	withAPITokens             *ApiTokenQuery
-	withTipsGiven             *TipLogQuery
-	withTipsReceived          *TipLogQuery
-	withRoles                 *RoleQuery
-	withGenerationOutputLikes *GenerationOutputLikeQuery
-	modifiers                 []func(*sql.Selector)
+	ctx                         *QueryContext
+	order                       []user.OrderOption
+	inters                      []Interceptor
+	predicates                  []predicate.User
+	withGenerations             *GenerationQuery
+	withUpscales                *UpscaleQuery
+	withVoiceovers              *VoiceoverQuery
+	withCredits                 *CreditQuery
+	withAPITokens               *ApiTokenQuery
+	withTipsGiven               *TipLogQuery
+	withTipsReceived            *TipLogQuery
+	withRoles                   *RoleQuery
+	withGenerationOutputLikes   *GenerationOutputLikeQuery
+	withOauthGrants             *OAuthGrantQuery
+	withOauthAuthorizationCodes *OAuthAuthorizationCodeQuery
+	withMcpAuditLogs            *McpAuditLogQuery
+	modifiers                   []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -276,6 +282,72 @@ func (uq *UserQuery) QueryGenerationOutputLikes() *GenerationOutputLikeQuery {
 	return query
 }
 
+// QueryOauthGrants chains the current query on the "oauth_grants" edge.
+func (uq *UserQuery) QueryOauthGrants() *OAuthGrantQuery {
+	query := (&OAuthGrantClient{config: uq.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := uq.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := uq.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(oauthgrant.Table, oauthgrant.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.OauthGrantsTable, user.OauthGrantsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(uq.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryOauthAuthorizationCodes chains the current query on the "oauth_authorization_codes" edge.
+func (uq *UserQuery) QueryOauthAuthorizationCodes() *OAuthAuthorizationCodeQuery {
+	query := (&OAuthAuthorizationCodeClient{config: uq.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := uq.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := uq.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(oauthauthorizationcode.Table, oauthauthorizationcode.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.OauthAuthorizationCodesTable, user.OauthAuthorizationCodesColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(uq.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryMcpAuditLogs chains the current query on the "mcp_audit_logs" edge.
+func (uq *UserQuery) QueryMcpAuditLogs() *McpAuditLogQuery {
+	query := (&McpAuditLogClient{config: uq.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := uq.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := uq.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(mcpauditlog.Table, mcpauditlog.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.McpAuditLogsTable, user.McpAuditLogsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(uq.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // First returns the first User entity from the query.
 // Returns a *NotFoundError when no User was found.
 func (uq *UserQuery) First(ctx context.Context) (*User, error) {
@@ -463,20 +535,23 @@ func (uq *UserQuery) Clone() *UserQuery {
 		return nil
 	}
 	return &UserQuery{
-		config:                    uq.config,
-		ctx:                       uq.ctx.Clone(),
-		order:                     append([]user.OrderOption{}, uq.order...),
-		inters:                    append([]Interceptor{}, uq.inters...),
-		predicates:                append([]predicate.User{}, uq.predicates...),
-		withGenerations:           uq.withGenerations.Clone(),
-		withUpscales:              uq.withUpscales.Clone(),
-		withVoiceovers:            uq.withVoiceovers.Clone(),
-		withCredits:               uq.withCredits.Clone(),
-		withAPITokens:             uq.withAPITokens.Clone(),
-		withTipsGiven:             uq.withTipsGiven.Clone(),
-		withTipsReceived:          uq.withTipsReceived.Clone(),
-		withRoles:                 uq.withRoles.Clone(),
-		withGenerationOutputLikes: uq.withGenerationOutputLikes.Clone(),
+		config:                      uq.config,
+		ctx:                         uq.ctx.Clone(),
+		order:                       append([]user.OrderOption{}, uq.order...),
+		inters:                      append([]Interceptor{}, uq.inters...),
+		predicates:                  append([]predicate.User{}, uq.predicates...),
+		withGenerations:             uq.withGenerations.Clone(),
+		withUpscales:                uq.withUpscales.Clone(),
+		withVoiceovers:              uq.withVoiceovers.Clone(),
+		withCredits:                 uq.withCredits.Clone(),
+		withAPITokens:               uq.withAPITokens.Clone(),
+		withTipsGiven:               uq.withTipsGiven.Clone(),
+		withTipsReceived:            uq.withTipsReceived.Clone(),
+		withRoles:                   uq.withRoles.Clone(),
+		withGenerationOutputLikes:   uq.withGenerationOutputLikes.Clone(),
+		withOauthGrants:             uq.withOauthGrants.Clone(),
+		withOauthAuthorizationCodes: uq.withOauthAuthorizationCodes.Clone(),
+		withMcpAuditLogs:            uq.withMcpAuditLogs.Clone(),
 		// clone intermediate query.
 		sql:  uq.sql.Clone(),
 		path: uq.path,
@@ -582,6 +657,39 @@ func (uq *UserQuery) WithGenerationOutputLikes(opts ...func(*GenerationOutputLik
 	return uq
 }
 
+// WithOauthGrants tells the query-builder to eager-load the nodes that are connected to
+// the "oauth_grants" edge. The optional arguments are used to configure the query builder of the edge.
+func (uq *UserQuery) WithOauthGrants(opts ...func(*OAuthGrantQuery)) *UserQuery {
+	query := (&OAuthGrantClient{config: uq.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	uq.withOauthGrants = query
+	return uq
+}
+
+// WithOauthAuthorizationCodes tells the query-builder to eager-load the nodes that are connected to
+// the "oauth_authorization_codes" edge. The optional arguments are used to configure the query builder of the edge.
+func (uq *UserQuery) WithOauthAuthorizationCodes(opts ...func(*OAuthAuthorizationCodeQuery)) *UserQuery {
+	query := (&OAuthAuthorizationCodeClient{config: uq.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	uq.withOauthAuthorizationCodes = query
+	return uq
+}
+
+// WithMcpAuditLogs tells the query-builder to eager-load the nodes that are connected to
+// the "mcp_audit_logs" edge. The optional arguments are used to configure the query builder of the edge.
+func (uq *UserQuery) WithMcpAuditLogs(opts ...func(*McpAuditLogQuery)) *UserQuery {
+	query := (&McpAuditLogClient{config: uq.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	uq.withMcpAuditLogs = query
+	return uq
+}
+
 // GroupBy is used to group vertices by one or more fields/columns.
 // It is often used with aggregate functions, like: count, max, mean, min, sum.
 //
@@ -660,7 +768,7 @@ func (uq *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 	var (
 		nodes       = []*User{}
 		_spec       = uq.querySpec()
-		loadedTypes = [9]bool{
+		loadedTypes = [12]bool{
 			uq.withGenerations != nil,
 			uq.withUpscales != nil,
 			uq.withVoiceovers != nil,
@@ -670,6 +778,9 @@ func (uq *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 			uq.withTipsReceived != nil,
 			uq.withRoles != nil,
 			uq.withGenerationOutputLikes != nil,
+			uq.withOauthGrants != nil,
+			uq.withOauthAuthorizationCodes != nil,
+			uq.withMcpAuditLogs != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -755,6 +866,29 @@ func (uq *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 			func(n *User, e *GenerationOutputLike) {
 				n.Edges.GenerationOutputLikes = append(n.Edges.GenerationOutputLikes, e)
 			}); err != nil {
+			return nil, err
+		}
+	}
+	if query := uq.withOauthGrants; query != nil {
+		if err := uq.loadOauthGrants(ctx, query, nodes,
+			func(n *User) { n.Edges.OauthGrants = []*OAuthGrant{} },
+			func(n *User, e *OAuthGrant) { n.Edges.OauthGrants = append(n.Edges.OauthGrants, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := uq.withOauthAuthorizationCodes; query != nil {
+		if err := uq.loadOauthAuthorizationCodes(ctx, query, nodes,
+			func(n *User) { n.Edges.OauthAuthorizationCodes = []*OAuthAuthorizationCode{} },
+			func(n *User, e *OAuthAuthorizationCode) {
+				n.Edges.OauthAuthorizationCodes = append(n.Edges.OauthAuthorizationCodes, e)
+			}); err != nil {
+			return nil, err
+		}
+	}
+	if query := uq.withMcpAuditLogs; query != nil {
+		if err := uq.loadMcpAuditLogs(ctx, query, nodes,
+			func(n *User) { n.Edges.McpAuditLogs = []*McpAuditLog{} },
+			func(n *User, e *McpAuditLog) { n.Edges.McpAuditLogs = append(n.Edges.McpAuditLogs, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -1060,6 +1194,96 @@ func (uq *UserQuery) loadGenerationOutputLikes(ctx context.Context, query *Gener
 		node, ok := nodeids[fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "liked_by_user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (uq *UserQuery) loadOauthGrants(ctx context.Context, query *OAuthGrantQuery, nodes []*User, init func(*User), assign func(*User, *OAuthGrant)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(oauthgrant.FieldUserID)
+	}
+	query.Where(predicate.OAuthGrant(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.OauthGrantsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.UserID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (uq *UserQuery) loadOauthAuthorizationCodes(ctx context.Context, query *OAuthAuthorizationCodeQuery, nodes []*User, init func(*User), assign func(*User, *OAuthAuthorizationCode)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(oauthauthorizationcode.FieldUserID)
+	}
+	query.Where(predicate.OAuthAuthorizationCode(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.OauthAuthorizationCodesColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.UserID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (uq *UserQuery) loadMcpAuditLogs(ctx context.Context, query *McpAuditLogQuery, nodes []*User, init func(*User), assign func(*User, *McpAuditLog)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(mcpauditlog.FieldUserID)
+	}
+	query.Where(predicate.McpAuditLog(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.McpAuditLogsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.UserID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
 		}
 		assign(node, n)
 	}

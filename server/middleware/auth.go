@@ -33,6 +33,14 @@ func (m *Middleware) AuthMiddleware(levels ...AuthLevel) func(next http.Handler)
 			// Copy the levels array
 			levelsCopy := make([]AuthLevel, len(levels))
 			copy(levelsCopy, levels)
+
+			// Tool calls of the admin MCP server arrive with a verified caller
+			// instead of a credential.
+			if caller := MCPCallerFrom(r.Context()); caller != nil {
+				m.authorizeMCPCaller(w, r, next, caller, levelsCopy)
+				return
+			}
+
 			authHeader := strings.Split(r.Header.Get("Authorization"), "Bearer ")
 			if len(authHeader) != 2 {
 				if slices.Contains(levelsCopy, AuthLevelOptional) {

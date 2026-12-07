@@ -426,6 +426,44 @@ var (
 		Columns:    IPBlacklistColumns,
 		PrimaryKey: []*schema.Column{IPBlacklistColumns[0]},
 	}
+	// McpAuditLogsColumns holds the columns for the "mcp_audit_logs" table.
+	McpAuditLogsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "grant_id", Type: field.TypeUUID},
+		{Name: "client_name", Type: field.TypeString, Size: 2147483647},
+		{Name: "tool", Type: field.TypeString, Size: 2147483647},
+		{Name: "arguments", Type: field.TypeString, Size: 2147483647},
+		{Name: "status", Type: field.TypeInt},
+		{Name: "duration_ms", Type: field.TypeInt},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// McpAuditLogsTable holds the schema information for the "mcp_audit_logs" table.
+	McpAuditLogsTable = &schema.Table{
+		Name:       "mcp_audit_logs",
+		Columns:    McpAuditLogsColumns,
+		PrimaryKey: []*schema.Column{McpAuditLogsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "mcp_audit_logs_users_mcp_audit_logs",
+				Columns:    []*schema.Column{McpAuditLogsColumns[8]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "mcpauditlog_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{McpAuditLogsColumns[7]},
+			},
+			{
+				Name:    "mcpauditlog_user_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{McpAuditLogsColumns[8], McpAuditLogsColumns[7]},
+			},
+		},
+	}
 	// MqLogColumns holds the columns for the "mq_log" table.
 	MqLogColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -455,6 +493,123 @@ var (
 		Name:       "negative_prompts",
 		Columns:    NegativePromptsColumns,
 		PrimaryKey: []*schema.Column{NegativePromptsColumns[0]},
+	}
+	// OauthAuthorizationCodesColumns holds the columns for the "oauth_authorization_codes" table.
+	OauthAuthorizationCodesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "code_hash", Type: field.TypeString, Unique: true, Size: 2147483647},
+		{Name: "client_id", Type: field.TypeString, Size: 2147483647},
+		{Name: "client_name", Type: field.TypeString, Size: 2147483647},
+		{Name: "client_kind", Type: field.TypeEnum, Enums: []string{"dynamic", "metadata_document"}},
+		{Name: "client_uri", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "redirect_uri", Type: field.TypeString, Size: 2147483647},
+		{Name: "code_challenge", Type: field.TypeString, Size: 2147483647},
+		{Name: "resource", Type: field.TypeString, Size: 2147483647},
+		{Name: "scope", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "access", Type: field.TypeEnum, Enums: []string{"read", "write"}},
+		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "used_at", Type: field.TypeTime, Nullable: true},
+		{Name: "grant_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// OauthAuthorizationCodesTable holds the schema information for the "oauth_authorization_codes" table.
+	OauthAuthorizationCodesTable = &schema.Table{
+		Name:       "oauth_authorization_codes",
+		Columns:    OauthAuthorizationCodesColumns,
+		PrimaryKey: []*schema.Column{OauthAuthorizationCodesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "oauth_authorization_codes_users_oauth_authorization_codes",
+				Columns:    []*schema.Column{OauthAuthorizationCodesColumns[15]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+	}
+	// OauthClientsColumns holds the columns for the "oauth_clients" table.
+	OauthClientsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "client_id", Type: field.TypeString, Unique: true, Size: 2147483647},
+		{Name: "name", Type: field.TypeString, Size: 2147483647},
+		{Name: "redirect_uris", Type: field.TypeJSON},
+		{Name: "client_uri", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "last_used_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// OauthClientsTable holds the schema information for the "oauth_clients" table.
+	OauthClientsTable = &schema.Table{
+		Name:       "oauth_clients",
+		Columns:    OauthClientsColumns,
+		PrimaryKey: []*schema.Column{OauthClientsColumns[0]},
+	}
+	// OauthGrantsColumns holds the columns for the "oauth_grants" table.
+	OauthGrantsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "client_id", Type: field.TypeString, Size: 2147483647},
+		{Name: "client_name", Type: field.TypeString, Size: 2147483647},
+		{Name: "client_kind", Type: field.TypeEnum, Enums: []string{"dynamic", "metadata_document"}},
+		{Name: "client_uri", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "redirect_uri", Type: field.TypeString, Size: 2147483647},
+		{Name: "access", Type: field.TypeEnum, Enums: []string{"read", "write"}},
+		{Name: "resource", Type: field.TypeString, Size: 2147483647},
+		{Name: "scope", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "last_used_at", Type: field.TypeTime, Nullable: true},
+		{Name: "revoked_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "user_id", Type: field.TypeUUID},
+	}
+	// OauthGrantsTable holds the schema information for the "oauth_grants" table.
+	OauthGrantsTable = &schema.Table{
+		Name:       "oauth_grants",
+		Columns:    OauthGrantsColumns,
+		PrimaryKey: []*schema.Column{OauthGrantsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "oauth_grants_users_oauth_grants",
+				Columns:    []*schema.Column{OauthGrantsColumns[13]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "oauthgrant_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{OauthGrantsColumns[13]},
+			},
+			{
+				Name:    "oauthgrant_client_id",
+				Unique:  false,
+				Columns: []*schema.Column{OauthGrantsColumns[1]},
+			},
+		},
+	}
+	// OauthGrantTokensColumns holds the columns for the "oauth_grant_tokens" table.
+	OauthGrantTokensColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"access", "refresh"}},
+		{Name: "token_hash", Type: field.TypeString, Unique: true, Size: 2147483647},
+		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "used_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "grant_id", Type: field.TypeUUID},
+	}
+	// OauthGrantTokensTable holds the schema information for the "oauth_grant_tokens" table.
+	OauthGrantTokensTable = &schema.Table{
+		Name:       "oauth_grant_tokens",
+		Columns:    OauthGrantTokensColumns,
+		PrimaryKey: []*schema.Column{OauthGrantTokensColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "oauth_grant_tokens_oauth_grants_tokens",
+				Columns:    []*schema.Column{OauthGrantTokensColumns[6]},
+				RefColumns: []*schema.Column{OauthGrantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
 	}
 	// PromptsColumns holds the columns for the "prompts" table.
 	PromptsColumns = []*schema.Column{
@@ -922,8 +1077,13 @@ var (
 		GenerationOutputsTable,
 		GenerationOutputLikesTable,
 		IPBlacklistTable,
+		McpAuditLogsTable,
 		MqLogTable,
 		NegativePromptsTable,
+		OauthAuthorizationCodesTable,
+		OauthClientsTable,
+		OauthGrantsTable,
+		OauthGrantTokensTable,
 		PromptsTable,
 		RolesTable,
 		SchedulersTable,
@@ -994,11 +1154,30 @@ func init() {
 	IPBlacklistTable.Annotation = &entsql.Annotation{
 		Table: "ip_blacklist",
 	}
+	McpAuditLogsTable.ForeignKeys[0].RefTable = UsersTable
+	McpAuditLogsTable.Annotation = &entsql.Annotation{
+		Table: "mcp_audit_logs",
+	}
 	MqLogTable.Annotation = &entsql.Annotation{
 		Table: "mq_log",
 	}
 	NegativePromptsTable.Annotation = &entsql.Annotation{
 		Table: "negative_prompts",
+	}
+	OauthAuthorizationCodesTable.ForeignKeys[0].RefTable = UsersTable
+	OauthAuthorizationCodesTable.Annotation = &entsql.Annotation{
+		Table: "oauth_authorization_codes",
+	}
+	OauthClientsTable.Annotation = &entsql.Annotation{
+		Table: "oauth_clients",
+	}
+	OauthGrantsTable.ForeignKeys[0].RefTable = UsersTable
+	OauthGrantsTable.Annotation = &entsql.Annotation{
+		Table: "oauth_grants",
+	}
+	OauthGrantTokensTable.ForeignKeys[0].RefTable = OauthGrantsTable
+	OauthGrantTokensTable.Annotation = &entsql.Annotation{
+		Table: "oauth_grant_tokens",
 	}
 	PromptsTable.Annotation = &entsql.Annotation{
 		Table: "prompts",

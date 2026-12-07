@@ -915,7 +915,7 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 					return nil, &initSettings, WorkerInternalServerError()
 				}
 
-				return nil, &initSettings, &WorkerError{http.StatusInternalServerError, fmt.Errorf(cogMsg.Error), ""}
+				return nil, &initSettings, &WorkerError{http.StatusInternalServerError, fmt.Errorf("%s", cogMsg.Error), ""}
 			}
 		case <-time.After(shared.REQUEST_COG_TIMEOUT):
 			_, err := w.Repo.DeleteFromQueueLog(queueId, nil)

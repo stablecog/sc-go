@@ -84,9 +84,15 @@ type UserEdges struct {
 	Roles []*Role `json:"roles,omitempty"`
 	// GenerationOutputLikes holds the value of the generation_output_likes edge.
 	GenerationOutputLikes []*GenerationOutputLike `json:"generation_output_likes,omitempty"`
+	// OauthGrants holds the value of the oauth_grants edge.
+	OauthGrants []*OAuthGrant `json:"oauth_grants,omitempty"`
+	// OauthAuthorizationCodes holds the value of the oauth_authorization_codes edge.
+	OauthAuthorizationCodes []*OAuthAuthorizationCode `json:"oauth_authorization_codes,omitempty"`
+	// McpAuditLogs holds the value of the mcp_audit_logs edge.
+	McpAuditLogs []*McpAuditLog `json:"mcp_audit_logs,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [9]bool
+	loadedTypes [12]bool
 }
 
 // GenerationsOrErr returns the Generations value or an error if the edge
@@ -168,6 +174,33 @@ func (e UserEdges) GenerationOutputLikesOrErr() ([]*GenerationOutputLike, error)
 		return e.GenerationOutputLikes, nil
 	}
 	return nil, &NotLoadedError{edge: "generation_output_likes"}
+}
+
+// OauthGrantsOrErr returns the OauthGrants value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) OauthGrantsOrErr() ([]*OAuthGrant, error) {
+	if e.loadedTypes[9] {
+		return e.OauthGrants, nil
+	}
+	return nil, &NotLoadedError{edge: "oauth_grants"}
+}
+
+// OauthAuthorizationCodesOrErr returns the OauthAuthorizationCodes value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) OauthAuthorizationCodesOrErr() ([]*OAuthAuthorizationCode, error) {
+	if e.loadedTypes[10] {
+		return e.OauthAuthorizationCodes, nil
+	}
+	return nil, &NotLoadedError{edge: "oauth_authorization_codes"}
+}
+
+// McpAuditLogsOrErr returns the McpAuditLogs value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) McpAuditLogsOrErr() ([]*McpAuditLog, error) {
+	if e.loadedTypes[11] {
+		return e.McpAuditLogs, nil
+	}
+	return nil, &NotLoadedError{edge: "mcp_audit_logs"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -394,6 +427,21 @@ func (u *User) QueryRoles() *RoleQuery {
 // QueryGenerationOutputLikes queries the "generation_output_likes" edge of the User entity.
 func (u *User) QueryGenerationOutputLikes() *GenerationOutputLikeQuery {
 	return NewUserClient(u.config).QueryGenerationOutputLikes(u)
+}
+
+// QueryOauthGrants queries the "oauth_grants" edge of the User entity.
+func (u *User) QueryOauthGrants() *OAuthGrantQuery {
+	return NewUserClient(u.config).QueryOauthGrants(u)
+}
+
+// QueryOauthAuthorizationCodes queries the "oauth_authorization_codes" edge of the User entity.
+func (u *User) QueryOauthAuthorizationCodes() *OAuthAuthorizationCodeQuery {
+	return NewUserClient(u.config).QueryOauthAuthorizationCodes(u)
+}
+
+// QueryMcpAuditLogs queries the "mcp_audit_logs" edge of the User entity.
+func (u *User) QueryMcpAuditLogs() *McpAuditLogQuery {
+	return NewUserClient(u.config).QueryMcpAuditLogs(u)
 }
 
 // Update returns a builder for updating this User.

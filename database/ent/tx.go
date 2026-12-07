@@ -38,10 +38,20 @@ type Tx struct {
 	GenerationOutputLike *GenerationOutputLikeClient
 	// IPBlackList is the client for interacting with the IPBlackList builders.
 	IPBlackList *IPBlackListClient
+	// McpAuditLog is the client for interacting with the McpAuditLog builders.
+	McpAuditLog *McpAuditLogClient
 	// MqLog is the client for interacting with the MqLog builders.
 	MqLog *MqLogClient
 	// NegativePrompt is the client for interacting with the NegativePrompt builders.
 	NegativePrompt *NegativePromptClient
+	// OAuthAuthorizationCode is the client for interacting with the OAuthAuthorizationCode builders.
+	OAuthAuthorizationCode *OAuthAuthorizationCodeClient
+	// OAuthClient is the client for interacting with the OAuthClient builders.
+	OAuthClient *OAuthClientClient
+	// OAuthGrant is the client for interacting with the OAuthGrant builders.
+	OAuthGrant *OAuthGrantClient
+	// OAuthGrantToken is the client for interacting with the OAuthGrantToken builders.
+	OAuthGrantToken *OAuthGrantTokenClient
 	// Prompt is the client for interacting with the Prompt builders.
 	Prompt *PromptClient
 	// Role is the client for interacting with the Role builders.
@@ -213,8 +223,13 @@ func (tx *Tx) init() {
 	tx.GenerationOutput = NewGenerationOutputClient(tx.config)
 	tx.GenerationOutputLike = NewGenerationOutputLikeClient(tx.config)
 	tx.IPBlackList = NewIPBlackListClient(tx.config)
+	tx.McpAuditLog = NewMcpAuditLogClient(tx.config)
 	tx.MqLog = NewMqLogClient(tx.config)
 	tx.NegativePrompt = NewNegativePromptClient(tx.config)
+	tx.OAuthAuthorizationCode = NewOAuthAuthorizationCodeClient(tx.config)
+	tx.OAuthClient = NewOAuthClientClient(tx.config)
+	tx.OAuthGrant = NewOAuthGrantClient(tx.config)
+	tx.OAuthGrantToken = NewOAuthGrantTokenClient(tx.config)
 	tx.Prompt = NewPromptClient(tx.config)
 	tx.Role = NewRoleClient(tx.config)
 	tx.Scheduler = NewSchedulerClient(tx.config)
