@@ -25,11 +25,11 @@ jobs:
         run: echo "SHORT_SHA=`echo ${GITHUB_SHA::7}`" >> $GITHUB_ENV
 
       - name: Put commit msg in environment
-        run: echo "COMMIT_MSG=${{ github.event.head_commit.message }}" >> $GITHUB_ENV
-
-      - name: Escape commit message
-        run: |
-          echo "COMMIT_MSG=$(echo $COMMIT_MSG | tr -d \'\\\")" >> $GITHUB_ENV
+        # First line only, quotes removed: a multi-line message breaks $GITHUB_ENV,
+        # and passing it through env keeps it from being run as shell.
+        env:
+          HEAD_COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: echo "COMMIT_MSG=$(printf '%s\n' "$HEAD_COMMIT_MSG" | head -n 1 | tr -d \'\")" >> $GITHUB_ENV
 
       - name: Get branch name (merge)
         if: github.event_name != 'pull_request'
