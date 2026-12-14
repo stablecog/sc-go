@@ -387,12 +387,15 @@ type AdminGenerationModel struct {
 	DefaultWidth          int32     `json:"default_width"`
 	DefaultHeight         int32     `json:"default_height"`
 	DefaultInferenceSteps int32     `json:"default_inference_steps"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
+	// Only set when the model was read with its schedulers.
+	DefaultSchedulerID *uuid.UUID  `json:"default_scheduler_id,omitempty"`
+	SchedulerIDs       []uuid.UUID `json:"scheduler_ids,omitempty"`
+	CreatedAt          time.Time   `json:"created_at"`
+	UpdatedAt          time.Time   `json:"updated_at"`
 }
 
 func toAdminGenerationModel(m *ent.GenerationModel) AdminGenerationModel {
-	return AdminGenerationModel{
+	res := AdminGenerationModel{
 		ID:                    m.ID,
 		NameInWorker:          m.NameInWorker,
 		ShortName:             m.ShortName,
@@ -408,6 +411,14 @@ func toAdminGenerationModel(m *ent.GenerationModel) AdminGenerationModel {
 		CreatedAt:             m.CreatedAt,
 		UpdatedAt:             m.UpdatedAt,
 	}
+	if m.Edges.Schedulers != nil {
+		res.DefaultSchedulerID = m.DefaultSchedulerID
+		res.SchedulerIDs = make([]uuid.UUID, len(m.Edges.Schedulers))
+		for i, s := range m.Edges.Schedulers {
+			res.SchedulerIDs[i] = s.ID
+		}
+	}
+	return res
 }
 
 // HTTP GET - every generation model, hidden and inactive ones included

@@ -329,7 +329,7 @@ func (r *Repository) GetAdminUserTotals() (*AdminUserTotals, error) {
 // GetAllGenerationModelsForAdmin lists every generation model, hidden and
 // inactive ones included.
 func (r *Repository) GetAllGenerationModelsForAdmin() ([]*ent.GenerationModel, error) {
-	return r.DB.GenerationModel.Query().Order(ent.Desc(generationmodel.FieldDisplayWeight)).All(r.Ctx)
+	return r.DB.GenerationModel.Query().WithSchedulers().Order(ent.Desc(generationmodel.FieldDisplayWeight)).All(r.Ctx)
 }
 
 type UpdateGenerationModelInput struct {

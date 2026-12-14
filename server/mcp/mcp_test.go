@@ -21,12 +21,15 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stablecog/sc-go/database"
 	"github.com/stablecog/sc-go/database/ent"
+	"github.com/stablecog/sc-go/database/ent/generation"
+	"github.com/stablecog/sc-go/database/ent/generationmodel"
 	"github.com/stablecog/sc-go/database/ent/role"
 	"github.com/stablecog/sc-go/database/ent/user"
 	"github.com/stablecog/sc-go/database/repository"
 	"github.com/stablecog/sc-go/server/api/rest"
 	"github.com/stablecog/sc-go/server/middleware"
 	"github.com/stablecog/sc-go/server/oauthserver"
+	"github.com/stablecog/sc-go/shared"
 	"github.com/stablecog/sc-go/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -529,6 +532,105 @@ func TestUpdateGenerationModel(t *testing.T) {
 	require.False(t, res.IsError, text)
 }
 
+func TestGenerationModelLifecycle(t *testing.T) {
+	admin := newUser(t, "SUPER_ADMIN")
+	session := mustConnect(t, connectApp(t, admin, oauthserver.AccessWrite).AccessToken)
+	id := uuid.NewString()
+
+	// A scheduler that doesn't exist is refused.
+	res, text := call(t, session, "create-generation-model", map[string]any{
+		"id": id, "name_in_worker": "Test Model", "short_name": "test", "default_scheduler_id": uuid.NewString(),
+	})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "no scheduler with id")
+
+	res, text = call(t, session, "create-generation-model", map[string]any{
+		"id": id, "name_in_worker": "Test Model", "short_name": "test", "default_scheduler_id": repository.MOCK_SCHEDULER_ID,
+		"default_width": 1024, "default_height": 1024, "default_inference_steps": 28,
+	})
+	require.False(t, res.IsError, text)
+	assert.Contains(t, text, `"is_active":true`)
+	assert.Contains(t, text, `"is_hidden":true`)
+	assert.Contains(t, text, `"is_default":false`)
+	assert.Contains(t, text, `"scheduler_ids":["`+repository.MOCK_SCHEDULER_ID+`"]`)
+
+	// The server sees it at once, with a default scheduler generations can use.
+	model := shared.GetCache().GetGenerationModelByID(uuid.MustParse(id))
+	require.NotNil(t, model)
+	assert.Equal(t, uuid.MustParse(repository.MOCK_SCHEDULER_ID), shared.GetCache().GetDefaultSchedulerIDForModel(model.ID))
+	assert.True(t, shared.GetCache().IsValidGenerationModelID(model.ID))
+
+	res, text = call(t, session, "create-generation-model", map[string]any{
+		"name_in_worker": "Test Model", "short_name": "again", "default_scheduler_id": repository.MOCK_SCHEDULER_ID,
+	})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "already exists")
+
+	res, text = call(t, session, "list-generation-models", nil)
+	require.False(t, res.IsError, text)
+	assert.Contains(t, text, id)
+
+	res, text = call(t, session, "delete-generation-model", map[string]any{"model_id": id})
+	require.False(t, res.IsError, text)
+	assert.Nil(t, shared.GetCache().GetGenerationModelByID(uuid.MustParse(id)))
+	exists, err := testRepo.DB.GenerationModel.Query().Where(generationmodel.IDEQ(uuid.MustParse(id))).Exist(context.Background())
+	require.NoError(t, err)
+	assert.False(t, exists)
+
+	res, text = call(t, session, "delete-generation-model", map[string]any{"model_id": id})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "not found")
+
+	// A model with generations keeps them: deleting it is refused.
+	_, err = testRepo.CreateMockGenerationForDeletion(context.Background())
+	require.NoError(t, err)
+	res, text = call(t, session, "delete-generation-model", map[string]any{"model_id": repository.MOCK_GENERATION_MODEL_ID})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "deactivate and hide it instead")
+	n, err := testRepo.DB.Generation.Query().Where(generation.ModelIDEQ(uuid.MustParse(repository.MOCK_GENERATION_MODEL_ID))).Count(context.Background())
+	require.NoError(t, err)
+	assert.Positive(t, n)
+}
+
+func TestUpscaleModelLifecycle(t *testing.T) {
+	admin := newUser(t, "SUPER_ADMIN")
+	session := mustConnect(t, connectApp(t, admin, oauthserver.AccessWrite).AccessToken)
+
+	res, text := call(t, session, "create-upscale-model", map[string]any{"name_in_worker": "TestUpscaler"})
+	require.False(t, res.IsError, text)
+	var created struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(text), &created))
+	assert.Contains(t, text, `"is_hidden":true`)
+	assert.True(t, shared.GetCache().IsValidUpscaleModelID(uuid.MustParse(created.ID)))
+
+	res, text = call(t, session, "update-upscale-model", map[string]any{"model_id": created.ID, "is_default": true, "is_hidden": false})
+	require.False(t, res.IsError, text)
+	assert.Contains(t, text, `"is_default":true`)
+	mock, err := testRepo.DB.UpscaleModel.Get(context.Background(), uuid.MustParse(repository.MOCK_UPSCALE_MODEL_ID))
+	require.NoError(t, err)
+	assert.False(t, mock.IsDefault)
+
+	// The default can't be deleted.
+	res, text = call(t, session, "delete-upscale-model", map[string]any{"model_id": created.ID})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "make another model the default first")
+
+	res, text = call(t, session, "update-upscale-model", map[string]any{"model_id": created.ID, "is_default": false})
+	require.False(t, res.IsError, text)
+	res, text = call(t, session, "delete-upscale-model", map[string]any{"model_id": created.ID})
+	require.False(t, res.IsError, text)
+	assert.False(t, shared.GetCache().IsValidUpscaleModelID(uuid.MustParse(created.ID)))
+
+	// A model with upscales keeps them: deleting it is refused.
+	_, err = testRepo.CreateMockUpscaleForDeletion(context.Background())
+	require.NoError(t, err)
+	res, text = call(t, session, "delete-upscale-model", map[string]any{"model_id": repository.MOCK_UPSCALE_MODEL_ID})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "deactivate and hide it instead")
+}
+
 func TestBannedAdminLosesAccess(t *testing.T) {
 	admin := newUser(t, "SUPER_ADMIN")
 	token := connectApp(t, admin, oauthserver.AccessWrite).AccessToken
@@ -607,6 +709,8 @@ func TestReadToolsAnswer(t *testing.T) {
 		{"get-stats", map[string]any{"hours": 48}, `"activity"`},
 		{"get-system-health", nil, `"backend"`},
 		{"list-generation-models", nil, `"models"`},
+		{"list-schedulers", nil, repository.MOCK_SCHEDULER_ID},
+		{"list-upscale-models", nil, repository.MOCK_UPSCALE_MODEL_ID},
 		{"list-log-sources", nil, `"applications":["a","b"]`},
 		{"query-logs", map[string]any{"applications": []string{"sc-server"}, "search": "panic (x)", "since": "2h", "limit": 10}, `"line":"newest line"`},
 		{"list-mcp-audit-log", map[string]any{"per_page": 5}, `"entries"`},
