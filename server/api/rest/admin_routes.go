@@ -76,6 +76,8 @@ func (c *RestAPI) MountAdminRoutes(r chi.Router, mw *middleware.Middleware) {
 		r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))
 		r.Use(middleware.Logger)
 		r.Get("/", c.HandleQuerySchedulersForAdmin)
+		r.Post("/", c.HandleCreateSchedulerForAdmin)
+		r.Delete("/", c.HandleDeleteSchedulerForAdmin)
 	})
 	r.Route("/upscale-models", func(r chi.Router) {
 		r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))

@@ -592,6 +592,68 @@ func TestGenerationModelLifecycle(t *testing.T) {
 	assert.Positive(t, n)
 }
 
+func TestNewModelWithNewScheduler(t *testing.T) {
+	admin := newUser(t, "SUPER_ADMIN")
+	session := mustConnect(t, connectApp(t, admin, oauthserver.AccessWrite).AccessToken)
+
+	res, text := call(t, session, "create-scheduler", map[string]any{"name_in_worker": "test_scheduler"})
+	require.False(t, res.IsError, text)
+	var sched struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(text), &sched))
+	assert.True(t, shared.GetCache().IsValidShedulerID(uuid.MustParse(sched.ID)))
+
+	res, text = call(t, session, "create-scheduler", map[string]any{"name_in_worker": "test_scheduler"})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "already exists")
+
+	modelID := uuid.NewString()
+	res, text = call(t, session, "create-generation-model", map[string]any{
+		"id": modelID, "name_in_worker": "Scheduler Test Model", "short_name": "stm",
+		"default_scheduler_id": sched.ID, "scheduler_ids": []string{repository.MOCK_SCHEDULER_ID},
+	})
+	require.False(t, res.IsError, text)
+	assert.Equal(t, uuid.MustParse(sched.ID), shared.GetCache().GetDefaultSchedulerIDForModel(uuid.MustParse(modelID)))
+	assert.ElementsMatch(t, []uuid.UUID{uuid.MustParse(sched.ID), uuid.MustParse(repository.MOCK_SCHEDULER_ID)},
+		shared.GetCache().GetCompatibleSchedulerIDsForModel(context.Background(), uuid.MustParse(modelID)))
+
+	// In use by the model: refused.
+	res, text = call(t, session, "delete-scheduler", map[string]any{"scheduler_id": sched.ID})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "used by generations or models")
+
+	res, text = call(t, session, "update-generation-model", map[string]any{"model_id": modelID, "scheduler_ids": []string{uuid.NewString()}})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "no scheduler with id")
+
+	// Changing the default keeps it among the compatible schedulers; the old one goes with the new list.
+	res, text = call(t, session, "update-generation-model", map[string]any{
+		"model_id": modelID, "default_scheduler_id": repository.MOCK_SCHEDULER_ID, "scheduler_ids": []string{},
+		"short_name": "stm2", "default_inference_steps": 30,
+	})
+	require.False(t, res.IsError, text)
+	assert.Contains(t, text, `"scheduler_ids":["`+repository.MOCK_SCHEDULER_ID+`"]`)
+	assert.Contains(t, text, `"short_name":"stm2"`)
+	assert.Contains(t, text, `"default_inference_steps":30`)
+	assert.Equal(t, []uuid.UUID{uuid.MustParse(repository.MOCK_SCHEDULER_ID)},
+		shared.GetCache().GetCompatibleSchedulerIDsForModel(context.Background(), uuid.MustParse(modelID)))
+
+	res, text = call(t, session, "delete-scheduler", map[string]any{"scheduler_id": sched.ID})
+	require.False(t, res.IsError, text)
+	assert.False(t, shared.GetCache().IsValidShedulerID(uuid.MustParse(sched.ID)))
+
+	// A scheduler that generations were made with keeps them.
+	_, err := testRepo.CreateMockGenerationForDeletion(context.Background())
+	require.NoError(t, err)
+	res, text = call(t, session, "delete-scheduler", map[string]any{"scheduler_id": repository.MOCK_SCHEDULER_ID})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "used by generations or models")
+
+	res, text = call(t, session, "delete-generation-model", map[string]any{"model_id": modelID})
+	require.False(t, res.IsError, text)
+}
+
 func TestUpscaleModelLifecycle(t *testing.T) {
 	admin := newUser(t, "SUPER_ADMIN")
 	session := mustConnect(t, connectApp(t, admin, oauthserver.AccessWrite).AccessToken)

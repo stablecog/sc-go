@@ -18,8 +18,14 @@ import (
 var (
 	// ErrModelNameTaken: another model of the same kind already has this name_in_worker.
 	ErrModelNameTaken = errors.New("a model with this name_in_worker already exists")
+	// ErrSchedulerNameTaken: another scheduler already has this name_in_worker.
+	ErrSchedulerNameTaken = errors.New("a scheduler with this name_in_worker already exists")
 	// ErrModelIsDefault: the default model can't be removed; make another one the default first.
 	ErrModelIsDefault = errors.New("the default model can't be removed; make another model the default first")
+	// ErrSchedulerIsDefault: the global default scheduler can't be removed.
+	ErrSchedulerIsDefault = errors.New("the default scheduler can't be removed")
+	// ErrSchedulerInUse: removing the scheduler would delete generations or break models using it.
+	ErrSchedulerInUse = errors.New("the scheduler is used by generations or models; take it off the models first, and a scheduler with generations can't be removed, since that would delete them")
 	// ErrModelHasHistory: removing the model would delete the generations or upscales made with it.
 	ErrModelHasHistory = errors.New("the model has generations or upscales, and removing it would delete them; deactivate and hide it instead")
 )
@@ -61,14 +67,8 @@ func (r *Repository) CreateGenerationModel(input *CreateGenerationModelInput) (*
 		if taken {
 			return ErrModelNameTaken
 		}
-		existing, err := tx.Scheduler.Query().Where(scheduler.IDIn(schedulerIDs...)).IDs(r.Ctx)
-		if err != nil {
+		if err := checkSchedulersExist(r, tx, schedulerIDs); err != nil {
 			return err
-		}
-		for _, id := range schedulerIDs {
-			if !containsUUID(existing, id) {
-				return &ErrUnknownScheduler{ID: id}
-			}
 		}
 		create := tx.GenerationModel.Create().
 			SetNameInWorker(input.NameInWorker).
@@ -236,4 +236,86 @@ func containsUUID(ids []uuid.UUID, id uuid.UUID) bool {
 		}
 	}
 	return false
+}
+
+func checkSchedulersExist(r *Repository, tx *ent.Tx, ids []uuid.UUID) error {
+	existing, err := tx.Scheduler.Query().Where(scheduler.IDIn(ids...)).IDs(r.Ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if !containsUUID(existing, id) {
+			return &ErrUnknownScheduler{ID: id}
+		}
+	}
+	return nil
+}
+
+type CreateSchedulerInput struct {
+	ID           *uuid.UUID
+	NameInWorker string
+	IsActive     bool
+	IsHidden     bool
+}
+
+func (r *Repository) CreateScheduler(input *CreateSchedulerInput) (*ent.Scheduler, error) {
+	var created *ent.Scheduler
+	err := r.WithTx(func(tx *ent.Tx) error {
+		taken, err := tx.Scheduler.Query().Where(scheduler.NameInWorkerEQ(input.NameInWorker)).Exist(r.Ctx)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return ErrSchedulerNameTaken
+		}
+		create := tx.Scheduler.Create().
+			SetNameInWorker(input.NameInWorker).
+			SetIsActive(input.IsActive).
+			SetIsHidden(input.IsHidden).
+			SetIsDefault(false)
+		if input.ID != nil {
+			create.SetID(*input.ID)
+		}
+		created, err = create.Save(r.Ctx)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return created, nil
+}
+
+// DeleteScheduler removes a scheduler nothing uses. generations.scheduler_id
+// cascades on delete, generation_models.default_scheduler_id is set null
+// (which breaks the model) and model compatibility rows cascade, so any use
+// at all is refused.
+func (r *Repository) DeleteScheduler(id uuid.UUID) error {
+	return r.WithTx(func(tx *ent.Tx) error {
+		s, err := tx.Scheduler.Get(r.Ctx, id)
+		if err != nil {
+			return err
+		}
+		if s.IsDefault {
+			return ErrSchedulerIsDefault
+		}
+		usedAsDefault, err := tx.GenerationModel.Query().Where(generationmodel.DefaultSchedulerIDEQ(id)).Exist(r.Ctx)
+		if err != nil {
+			return err
+		}
+		compatible, err := tx.Scheduler.QueryGenerationModels(s).Exist(r.Ctx)
+		if err != nil {
+			return err
+		}
+		if usedAsDefault || compatible {
+			return ErrSchedulerInUse
+		}
+		used, err := tx.Generation.Query().Where(generation.SchedulerIDEQ(id)).Exist(r.Ctx)
+		if err != nil {
+			return err
+		}
+		if used {
+			return ErrSchedulerInUse
+		}
+		return tx.Scheduler.DeleteOneID(id).Exec(r.Ctx)
+	})
 }

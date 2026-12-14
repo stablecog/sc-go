@@ -37,10 +37,11 @@ func modelWriteFailed(w http.ResponseWriter, r *http.Request, err error, notFoun
 	case errors.As(err, &unknownScheduler):
 		responses.ErrBadRequest(w, r, unknownScheduler.Error(), "see list-schedulers")
 	case errors.Is(err, repository.ErrModelNameTaken), errors.Is(err, repository.ErrModelIsDefault),
-		errors.Is(err, repository.ErrModelHasHistory):
+		errors.Is(err, repository.ErrModelHasHistory), errors.Is(err, repository.ErrSchedulerNameTaken),
+		errors.Is(err, repository.ErrSchedulerIsDefault), errors.Is(err, repository.ErrSchedulerInUse):
 		responses.ErrConflict(w, r, err.Error())
 	case ent.IsConstraintError(err):
-		responses.ErrConflict(w, r, "a model with this id already exists")
+		responses.ErrConflict(w, r, "one with this id already exists")
 	default:
 		log.Error("Error writing model", "err", err)
 		responses.ErrInternalServerError(w, r, "An unknown error has occurred")
@@ -175,6 +176,72 @@ func (c *RestAPI) HandleQuerySchedulersForAdmin(w http.ResponseWriter, r *http.R
 	}
 	render.Status(r, http.StatusOK)
 	render.JSON(w, r, map[string]any{"schedulers": res})
+}
+
+type CreateSchedulerRequest struct {
+	ID           *uuid.UUID `json:"id,omitempty"`
+	NameInWorker string     `json:"name_in_worker"`
+	IsActive     *bool      `json:"is_active,omitempty"`
+	IsHidden     *bool      `json:"is_hidden,omitempty"`
+}
+
+// HTTP POST - add a scheduler. Models offer it once it's among their schedulers.
+func (c *RestAPI) HandleCreateSchedulerForAdmin(w http.ResponseWriter, r *http.Request) {
+	if user, email := c.GetUserIDAndEmailIfAuthenticated(w, r); user == nil || email == "" {
+		return
+	}
+	var req CreateSchedulerRequest
+	if !decodeAdminBody(w, r, &req) {
+		return
+	}
+	req.NameInWorker = strings.TrimSpace(req.NameInWorker)
+	if req.NameInWorker == "" {
+		responses.ErrBadRequest(w, r, "name_in_worker is required", "")
+		return
+	}
+	isActive, isHidden := true, false
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
+	if req.IsHidden != nil {
+		isHidden = *req.IsHidden
+	}
+	created, err := c.Repo.CreateScheduler(&repository.CreateSchedulerInput{
+		ID: req.ID, NameInWorker: req.NameInWorker, IsActive: isActive, IsHidden: isHidden,
+	})
+	if err != nil {
+		modelWriteFailed(w, r, err, "Scheduler not found")
+		return
+	}
+	c.refreshModelCache()
+	render.Status(r, http.StatusOK)
+	render.JSON(w, r, AdminScheduler{ID: created.ID, NameInWorker: created.NameInWorker, IsActive: created.IsActive, IsDefault: created.IsDefault, IsHidden: created.IsHidden})
+}
+
+type DeleteSchedulerRequest struct {
+	SchedulerID uuid.UUID `json:"scheduler_id"`
+}
+
+// HTTP DELETE - remove a scheduler no generation or model uses
+func (c *RestAPI) HandleDeleteSchedulerForAdmin(w http.ResponseWriter, r *http.Request) {
+	if user, email := c.GetUserIDAndEmailIfAuthenticated(w, r); user == nil || email == "" {
+		return
+	}
+	var req DeleteSchedulerRequest
+	if !decodeAdminBody(w, r, &req) {
+		return
+	}
+	if req.SchedulerID == uuid.Nil {
+		responses.ErrBadRequest(w, r, "scheduler_id is required", "")
+		return
+	}
+	if err := c.Repo.DeleteScheduler(req.SchedulerID); err != nil {
+		modelWriteFailed(w, r, err, "Scheduler not found")
+		return
+	}
+	c.refreshModelCache()
+	render.Status(r, http.StatusOK)
+	render.JSON(w, r, map[string]any{"deleted": req.SchedulerID})
 }
 
 type AdminUpscaleModel struct {

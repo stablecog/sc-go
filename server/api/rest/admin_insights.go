@@ -441,53 +441,74 @@ func (c *RestAPI) HandleQueryGenerationModelsForAdmin(w http.ResponseWriter, r *
 }
 
 type UpdateGenerationModelRequest struct {
-	ModelID       uuid.UUID `json:"model_id"`
-	IsActive      *bool     `json:"is_active,omitempty"`
-	IsHidden      *bool     `json:"is_hidden,omitempty"`
-	IsDefault     *bool     `json:"is_default,omitempty"`
-	RunpodActive  *bool     `json:"runpod_active,omitempty"`
-	DisplayWeight *int32    `json:"display_weight,omitempty"`
+	ModelID               uuid.UUID   `json:"model_id"`
+	IsActive              *bool       `json:"is_active,omitempty"`
+	IsHidden              *bool       `json:"is_hidden,omitempty"`
+	IsDefault             *bool       `json:"is_default,omitempty"`
+	RunpodActive          *bool       `json:"runpod_active,omitempty"`
+	DisplayWeight         *int32      `json:"display_weight,omitempty"`
+	ShortName             *string     `json:"short_name,omitempty"`
+	DefaultSchedulerID    *uuid.UUID  `json:"default_scheduler_id,omitempty"`
+	SchedulerIDs          []uuid.UUID `json:"scheduler_ids,omitempty"`
+	DefaultWidth          *int32      `json:"default_width,omitempty"`
+	DefaultHeight         *int32      `json:"default_height,omitempty"`
+	DefaultInferenceSteps *int32      `json:"default_inference_steps,omitempty"`
 }
 
 // HTTP PUT - change a generation model's availability, visibility, default
-// flag, RunPod routing or display order
+// flag, RunPod routing, display order, defaults or schedulers
 func (c *RestAPI) HandleUpdateGenerationModelForAdmin(w http.ResponseWriter, r *http.Request) {
 	if user, email := c.GetUserIDAndEmailIfAuthenticated(w, r); user == nil || email == "" {
 		return
 	}
 	var req UpdateGenerationModelRequest
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
-		responses.ErrUnableToParseJson(w, r)
+	if !decodeAdminBody(w, r, &req) {
 		return
 	}
 	if req.ModelID == uuid.Nil {
 		responses.ErrBadRequest(w, r, "model_id is required", "")
 		return
 	}
-	if req.IsActive == nil && req.IsHidden == nil && req.IsDefault == nil && req.RunpodActive == nil && req.DisplayWeight == nil {
-		responses.ErrBadRequest(w, r, "nothing to update", "pass at least one of is_active, is_hidden, is_default, runpod_active or display_weight")
+	if req.IsActive == nil && req.IsHidden == nil && req.IsDefault == nil && req.RunpodActive == nil && req.DisplayWeight == nil &&
+		req.ShortName == nil && req.DefaultSchedulerID == nil && req.SchedulerIDs == nil &&
+		req.DefaultWidth == nil && req.DefaultHeight == nil && req.DefaultInferenceSteps == nil {
+		responses.ErrBadRequest(w, r, "nothing to update", "pass at least one field to change")
+		return
+	}
+	if req.ShortName != nil {
+		trimmed := strings.TrimSpace(*req.ShortName)
+		if trimmed == "" {
+			responses.ErrBadRequest(w, r, "short_name can't be empty", "")
+			return
+		}
+		req.ShortName = &trimmed
+	}
+	if req.DefaultSchedulerID != nil && *req.DefaultSchedulerID == uuid.Nil {
+		responses.ErrBadRequest(w, r, "default_scheduler_id can't be empty", "see list-schedulers")
+		return
+	}
+	if !positive(req.DefaultWidth) || !positive(req.DefaultHeight) || !positive(req.DefaultInferenceSteps) {
+		responses.ErrBadRequest(w, r, "default_width, default_height and default_inference_steps must be positive", "")
 		return
 	}
 	updated, err := c.Repo.UpdateGenerationModel(req.ModelID, &repository.UpdateGenerationModelInput{
-		IsActive:      req.IsActive,
-		IsHidden:      req.IsHidden,
-		IsDefault:     req.IsDefault,
-		RunpodActive:  req.RunpodActive,
-		DisplayWeight: req.DisplayWeight,
+		IsActive:              req.IsActive,
+		IsHidden:              req.IsHidden,
+		IsDefault:             req.IsDefault,
+		RunpodActive:          req.RunpodActive,
+		DisplayWeight:         req.DisplayWeight,
+		ShortName:             req.ShortName,
+		DefaultSchedulerID:    req.DefaultSchedulerID,
+		SchedulerIDs:          req.SchedulerIDs,
+		DefaultWidth:          req.DefaultWidth,
+		DefaultHeight:         req.DefaultHeight,
+		DefaultInferenceSteps: req.DefaultInferenceSteps,
 	})
-	if ent.IsNotFound(err) {
-		responses.ErrNotFound(w, r, "Generation model not found")
-		return
-	}
 	if err != nil {
-		log.Error("Error updating generation model", "err", err)
-		responses.ErrInternalServerError(w, r, "An unknown error has occurred")
+		modelWriteFailed(w, r, err, "Generation model not found")
 		return
 	}
-	// This instance sees the change at once; the others on their next cache refresh.
-	if err := c.Repo.UpdateCache(); err != nil {
-		log.Error("Error refreshing cache after model update", "err", err)
-	}
+	c.refreshModelCache()
 	render.Status(r, http.StatusOK)
 	render.JSON(w, r, toAdminGenerationModel(updated))
 }
