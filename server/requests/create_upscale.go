@@ -68,8 +68,18 @@ func (t *CreateUpscaleRequest) Validate(api bool) error {
 		t.OutputID = &outputID
 	}
 
-	if !shared.GetCache().IsValidUpscaleModelID(*t.ModelId) {
+	model := shared.GetCache().GetUpscaleModelFromID(*t.ModelId)
+	if model == nil {
 		return errors.New("invalid_model_id")
+	}
+	// A retired (inactive) upscaler still gets requests from open tabs and API
+	// scripts that hardcode its ID: run those on the current default instead.
+	if !model.IsActive {
+		defaultModel := shared.GetCache().GetDefaultUpscaleModel()
+		if defaultModel == nil || !defaultModel.IsActive {
+			return errors.New("invalid_model_id")
+		}
+		t.ModelId = utils.ToPtr(defaultModel.ID)
 	}
 
 	return nil
