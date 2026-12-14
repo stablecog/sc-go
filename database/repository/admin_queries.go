@@ -329,7 +329,7 @@ func (r *Repository) GetAdminUserTotals() (*AdminUserTotals, error) {
 // GetAllGenerationModelsForAdmin lists every generation model, hidden and
 // inactive ones included.
 func (r *Repository) GetAllGenerationModelsForAdmin() ([]*ent.GenerationModel, error) {
-	return r.DB.GenerationModel.Query().Order(ent.Desc(generationmodel.FieldDisplayWeight)).All(r.Ctx)
+	return r.DB.GenerationModel.Query().WithSchedulers().Order(ent.Desc(generationmodel.FieldDisplayWeight)).All(r.Ctx)
 }
 
 type UpdateGenerationModelInput struct {
@@ -338,13 +338,25 @@ type UpdateGenerationModelInput struct {
 	IsDefault     *bool
 	RunpodActive  *bool
 	DisplayWeight *int32
+	ShortName     *string
+	// DefaultSchedulerID is always added to the compatible schedulers.
+	DefaultSchedulerID *uuid.UUID
+	// SchedulerIDs, when set, replaces the compatible schedulers.
+	SchedulerIDs          []uuid.UUID
+	DefaultWidth          *int32
+	DefaultHeight         *int32
+	DefaultInferenceSteps *int32
 }
 
 // UpdateGenerationModel changes the given fields. Making a model the default
-// clears the flag on every other model in the same transaction.
+// clears the flag on every other model in the same transaction. The model's
+// default scheduler always stays among its compatible schedulers.
 func (r *Repository) UpdateGenerationModel(id uuid.UUID, input *UpdateGenerationModelInput) (*ent.GenerationModel, error) {
-	var updated *ent.GenerationModel
 	err := r.WithTx(func(tx *ent.Tx) error {
+		current, err := tx.GenerationModel.Query().Where(generationmodel.IDEQ(id)).WithSchedulers().Only(r.Ctx)
+		if err != nil {
+			return err
+		}
 		if input.IsDefault != nil && *input.IsDefault {
 			if _, err := tx.GenerationModel.Update().Where(generationmodel.IDNEQ(id)).SetIsDefault(false).Save(r.Ctx); err != nil {
 				return err
@@ -366,17 +378,55 @@ func (r *Repository) UpdateGenerationModel(id uuid.UUID, input *UpdateGeneration
 		if input.DisplayWeight != nil {
 			update.SetDisplayWeight(*input.DisplayWeight)
 		}
-		model, err := update.Save(r.Ctx)
-		if err != nil {
-			return err
+		if input.ShortName != nil {
+			update.SetShortName(*input.ShortName)
 		}
-		updated = model
-		return nil
+		if input.DefaultWidth != nil {
+			update.SetDefaultWidth(*input.DefaultWidth)
+		}
+		if input.DefaultHeight != nil {
+			update.SetDefaultHeight(*input.DefaultHeight)
+		}
+		if input.DefaultInferenceSteps != nil {
+			update.SetDefaultInferenceSteps(*input.DefaultInferenceSteps)
+		}
+		if input.DefaultSchedulerID != nil || input.SchedulerIDs != nil {
+			defaultID := current.DefaultSchedulerID
+			if input.DefaultSchedulerID != nil {
+				defaultID = input.DefaultSchedulerID
+			}
+			wanted := []uuid.UUID{}
+			if input.SchedulerIDs != nil {
+				wanted = append(wanted, input.SchedulerIDs...)
+			} else {
+				for _, s := range current.Edges.Schedulers {
+					wanted = append(wanted, s.ID)
+				}
+			}
+			ids := []uuid.UUID{}
+			if defaultID != nil {
+				ids = append(ids, *defaultID)
+			}
+			for _, sid := range wanted {
+				if !containsUUID(ids, sid) {
+					ids = append(ids, sid)
+				}
+			}
+			if err := checkSchedulersExist(r, tx, ids); err != nil {
+				return err
+			}
+			if defaultID != nil {
+				update.SetDefaultSchedulerID(*defaultID)
+			}
+			update.ClearSchedulers().AddSchedulerIDs(ids...)
+		}
+		_, err = update.Save(r.Ctx)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return updated, nil
+	return r.DB.GenerationModel.Query().Where(generationmodel.IDEQ(id)).WithSchedulers().Only(r.Ctx)
 }
 
 type AdminGenerationOutput struct {

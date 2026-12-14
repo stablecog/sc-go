@@ -315,12 +315,61 @@ type statsInput struct {
 }
 
 type updateModelInput struct {
-	ModelID       string `json:"model_id" jsonschema:"ID of the generation model (see list-generation-models)"`
-	IsActive      *bool  `json:"is_active,omitempty" jsonschema:"Whether the model can be used for new generations"`
-	IsHidden      *bool  `json:"is_hidden,omitempty" jsonschema:"Whether the model is hidden from the model picker"`
-	IsDefault     *bool  `json:"is_default,omitempty" jsonschema:"Make this the default model. Setting true clears the flag on every other model."`
-	RunpodActive  *bool  `json:"runpod_active,omitempty" jsonschema:"Whether this model's generations go to its RunPod endpoint"`
-	DisplayWeight *int   `json:"display_weight,omitempty" jsonschema:"Ordering weight in the model picker; higher comes first"`
+	ModelID               string   `json:"model_id" jsonschema:"ID of the generation model (see list-generation-models)"`
+	IsActive              *bool    `json:"is_active,omitempty" jsonschema:"Whether the model can be used for new generations"`
+	IsHidden              *bool    `json:"is_hidden,omitempty" jsonschema:"Whether the model is hidden from the model picker"`
+	IsDefault             *bool    `json:"is_default,omitempty" jsonschema:"Make this the default model. Setting true clears the flag on every other model."`
+	RunpodActive          *bool    `json:"runpod_active,omitempty" jsonschema:"Whether this model's generations go to its RunPod endpoint"`
+	DisplayWeight         *int     `json:"display_weight,omitempty" jsonschema:"Ordering weight in the model picker; higher comes first"`
+	ShortName             *string  `json:"short_name,omitempty" jsonschema:"Short display name"`
+	DefaultSchedulerID    string   `json:"default_scheduler_id,omitempty" jsonschema:"ID of the scheduler used when a request names none (see list-schedulers); it is added to the compatible schedulers"`
+	SchedulerIDs          []string `json:"scheduler_ids,omitempty" jsonschema:"Replaces the compatible schedulers; the default one is always kept"`
+	DefaultWidth          *int     `json:"default_width,omitempty" jsonschema:"Default image width"`
+	DefaultHeight         *int     `json:"default_height,omitempty" jsonschema:"Default image height"`
+	DefaultInferenceSteps *int     `json:"default_inference_steps,omitempty" jsonschema:"Default number of inference steps"`
+}
+
+type createSchedulerInput struct {
+	ID           string `json:"id,omitempty" jsonschema:"ID for the new scheduler; a random one if left out"`
+	NameInWorker string `json:"name_in_worker" jsonschema:"The scheduler's name as the worker knows it; jobs carry it to the worker, so the worker must support it"`
+	IsActive     *bool  `json:"is_active,omitempty" jsonschema:"Default true"`
+	IsHidden     *bool  `json:"is_hidden,omitempty" jsonschema:"Default false"`
+}
+
+type schedulerIDInput struct {
+	SchedulerID string `json:"scheduler_id" jsonschema:"ID of the scheduler (see list-schedulers)"`
+}
+
+type createModelInput struct {
+	ID                    string   `json:"id,omitempty" jsonschema:"ID for the new model; a random one if left out"`
+	NameInWorker          string   `json:"name_in_worker" jsonschema:"The model's name as the worker knows it; jobs carry it to the worker, so it must match a model the worker serves"`
+	ShortName             string   `json:"short_name" jsonschema:"Short display name"`
+	DefaultSchedulerID    string   `json:"default_scheduler_id" jsonschema:"ID of the scheduler used when a request names none (see list-schedulers)"`
+	SchedulerIDs          []string `json:"scheduler_ids,omitempty" jsonschema:"IDs of the other schedulers the model accepts; the default one is always included"`
+	DefaultWidth          *int     `json:"default_width,omitempty" jsonschema:"Default image width, default 512"`
+	DefaultHeight         *int     `json:"default_height,omitempty" jsonschema:"Default image height, default 512"`
+	DefaultInferenceSteps *int     `json:"default_inference_steps,omitempty" jsonschema:"Default number of inference steps, default 25"`
+	DisplayWeight         *int     `json:"display_weight,omitempty" jsonschema:"Ordering weight in the model picker; higher comes first"`
+	IsActive              *bool    `json:"is_active,omitempty" jsonschema:"Whether it can be used for new generations, default true"`
+	IsHidden              *bool    `json:"is_hidden,omitempty" jsonschema:"Whether it is hidden from the model lists, default true so it can be tried by ID first"`
+}
+
+type modelIDInput struct {
+	ModelID string `json:"model_id" jsonschema:"ID of the model"`
+}
+
+type createUpscaleModelInput struct {
+	ID           string `json:"id,omitempty" jsonschema:"ID for the new model; a random one if left out"`
+	NameInWorker string `json:"name_in_worker" jsonschema:"The model's name as the worker knows it; jobs carry it to the worker, so it must match a model the worker serves"`
+	IsActive     *bool  `json:"is_active,omitempty" jsonschema:"Whether it can be used for new upscales, default true"`
+	IsHidden     *bool  `json:"is_hidden,omitempty" jsonschema:"Whether it is hidden from the model list, default true so it can be tried by ID first"`
+}
+
+type updateUpscaleModelInput struct {
+	ModelID   string `json:"model_id" jsonschema:"ID of the upscale model (see list-upscale-models)"`
+	IsActive  *bool  `json:"is_active,omitempty" jsonschema:"Whether the model can be used for new upscales; requests naming an inactive one run on the default"`
+	IsHidden  *bool  `json:"is_hidden,omitempty" jsonschema:"Whether the model is hidden from the model list"`
+	IsDefault *bool  `json:"is_default,omitempty" jsonschema:"Make this the default upscale model. Setting true clears the flag on every other upscale model."`
 }
 
 type queryLogsInput struct {
@@ -425,8 +474,39 @@ func allTools() []*tool {
 			"Every generation model, hidden and inactive ones included, with its flags, RunPod routing and display weight.",
 			http.MethodGet, "/v1/admin/models", superAdmin()),
 		define[updateModelInput]("update-generation-model", "Update generation model",
-			"Change a generation model's is_active, is_hidden, is_default, runpod_active or display_weight. Only the fields passed change. Other server instances pick it up within 15 seconds.",
-			http.MethodPut, "/v1/admin/models", write(), idempotent(), superAdmin(), uuidFormat("model_id")),
+			"Change a generation model's is_active, is_hidden, is_default, runpod_active, display_weight, short_name, default size and steps, default scheduler or compatible schedulers. Only the fields passed change. Other server instances pick it up within 15 seconds.",
+			http.MethodPut, "/v1/admin/models", write(), idempotent(), superAdmin(), uuidFormat("model_id", "default_scheduler_id", "scheduler_ids"),
+			intRange("default_width", 64, 4096), intRange("default_height", 64, 4096), intRange("default_inference_steps", 1, 500)),
+		define[createModelInput]("create-generation-model", "Create generation model",
+			"Add a generation model. It starts active but hidden, so it can be tried by its ID before it is listed; show it with update-generation-model. "+
+				"The worker must already serve name_in_worker, or its jobs fail. The website lists its own models, so web users only see a new one after a frontend change. Other server instances pick it up within 15 seconds.",
+			http.MethodPost, "/v1/admin/models",
+			write(), superAdmin(), uuidFormat("id", "default_scheduler_id", "scheduler_ids"),
+			intRange("default_width", 64, 4096), intRange("default_height", 64, 4096), intRange("default_inference_steps", 1, 500)),
+		define[modelIDInput]("delete-generation-model", "Delete generation model",
+			"Delete a generation model that has never been used. A model with generations is refused, because deleting it would delete them; deactivate and hide it with update-generation-model instead. The default model can't be deleted. Confirm with the user before calling.",
+			http.MethodDelete, "/v1/admin/models", destructive(), superAdmin(), uuidFormat("model_id")),
+		define[noInput]("list-schedulers", "List schedulers",
+			"Every scheduler with its ID and name in the worker, for choosing a new generation model's schedulers.",
+			http.MethodGet, "/v1/admin/schedulers", superAdmin()),
+		define[createSchedulerInput]("create-scheduler", "Create scheduler",
+			"Add a scheduler the worker supports. Models offer it once it is among their schedulers (create-generation-model or update-generation-model). Other server instances pick it up within 15 seconds.",
+			http.MethodPost, "/v1/admin/schedulers", write(), superAdmin(), uuidFormat("id")),
+		define[schedulerIDInput]("delete-scheduler", "Delete scheduler",
+			"Delete a scheduler nothing uses. It is refused while any model lists it or any generation was made with it, since deleting it would delete those generations; take it off the models with update-generation-model first. The default scheduler can't be deleted. Confirm with the user before calling.",
+			http.MethodDelete, "/v1/admin/schedulers", destructive(), superAdmin(), uuidFormat("scheduler_id")),
+		define[noInput]("list-upscale-models", "List upscale models",
+			"Every upscale model, hidden and inactive ones included, with its flags and RunPod routing.",
+			http.MethodGet, "/v1/admin/upscale-models", superAdmin()),
+		define[createUpscaleModelInput]("create-upscale-model", "Create upscale model",
+			"Add an upscale model. It starts active but hidden, so it can be tried by its ID before it is listed. The worker must already serve name_in_worker, or its jobs fail. Other server instances pick it up within 15 seconds.",
+			http.MethodPost, "/v1/admin/upscale-models", write(), superAdmin(), uuidFormat("id")),
+		define[updateUpscaleModelInput]("update-upscale-model", "Update upscale model",
+			"Change an upscale model's is_active, is_hidden or is_default. Only the fields passed change. Other server instances pick it up within 15 seconds.",
+			http.MethodPut, "/v1/admin/upscale-models", write(), idempotent(), superAdmin(), uuidFormat("model_id")),
+		define[modelIDInput]("delete-upscale-model", "Delete upscale model",
+			"Delete an upscale model that has never been used. A model with upscales is refused, because deleting it would delete them; deactivate and hide it with update-upscale-model instead. The default model can't be deleted. Confirm with the user before calling.",
+			http.MethodDelete, "/v1/admin/upscale-models", destructive(), superAdmin(), uuidFormat("model_id")),
 
 		// Logs
 		define[noInput]("list-log-sources", "List log sources",
