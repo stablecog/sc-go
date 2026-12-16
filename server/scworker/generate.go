@@ -157,6 +157,13 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 		generateReq.ApplyDefaults()
 	}
 
+	// Generations only run at the sizes in shared.GENERATE_SIZES (the worker compiles its
+	// models for those); any other request gets the one with the closest aspect ratio.
+	if w, h := shared.SnapGenerateSize(*generateReq.Width, *generateReq.Height); w != *generateReq.Width || h != *generateReq.Height {
+		log.Info("Snapping generation size", "from", fmt.Sprintf("%dx%d", *generateReq.Width, *generateReq.Height), "to", fmt.Sprintf("%dx%d", w, h))
+		generateReq.Width, generateReq.Height = &w, &h
+	}
+
 	// Override inference steps always
 	defaultInferenceSteps, modelErr := shared.GetCache().GetDefaultInferenceStepsForModel(*generateReq.ModelId)
 	if modelErr == nil {
