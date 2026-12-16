@@ -800,3 +800,32 @@ func TestReadToolsAnswer(t *testing.T) {
 	assert.True(t, res.IsError)
 	assert.Contains(t, text, "invalid application")
 }
+
+func TestCreateGenerationChecksItsInput(t *testing.T) {
+	admin := newUser(t, "SUPER_ADMIN")
+	session := mustConnect(t, connectApp(t, admin, oauthserver.AccessWrite).AccessToken)
+
+	res, text := call(t, session, "create-generation", map[string]any{"model_id": uuid.NewString()})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "invalid arguments")
+
+	res, text = call(t, session, "create-generation", map[string]any{"prompt": "a red apple", "model_id": uuid.NewString()})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "unknown model_id")
+
+	res, text = call(t, session, "create-generation", map[string]any{"prompt": "a red apple", "width": 4096})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "invalid arguments")
+
+	res, text = call(t, session, "create-generation", map[string]any{"prompt": "a red apple", "model_id": repository.MOCK_GENERATION_MODEL_ID, "guidance_scale": 50})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "guidance_scale")
+}
+
+func TestCreateGenerationIsForSuperAdminsWithWriteAccess(t *testing.T) {
+	gallery := newUser(t, "GALLERY_ADMIN")
+	assert.NotContains(t, toolNames(t, mustConnect(t, connectApp(t, gallery, oauthserver.AccessWrite).AccessToken)), "create-generation")
+
+	admin := newUser(t, "SUPER_ADMIN")
+	assert.NotContains(t, toolNames(t, mustConnect(t, connectApp(t, admin, oauthserver.AccessRead).AccessToken)), "create-generation")
+}

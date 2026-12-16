@@ -354,6 +354,17 @@ type createModelInput struct {
 	IsHidden              *bool    `json:"is_hidden,omitempty" jsonschema:"Whether it is hidden from the model lists, default true so it can be tried by ID first"`
 }
 
+type createGenerationInput struct {
+	Prompt         string   `json:"prompt" jsonschema:"What to generate"`
+	NegativePrompt string   `json:"negative_prompt,omitempty" jsonschema:"What to keep out of the image; models that don't use one ignore it"`
+	ModelID        string   `json:"model_id,omitempty" jsonschema:"ID of the generation model (see list-generation-models); hidden and inactive ones work too. Default: the default model"`
+	SchedulerID    string   `json:"scheduler_id,omitempty" jsonschema:"ID of the scheduler; default: the model's default scheduler"`
+	Width          *int     `json:"width,omitempty" jsonschema:"Image width; default: the model's default width"`
+	Height         *int     `json:"height,omitempty" jsonschema:"Image height; default: the model's default height"`
+	GuidanceScale  *float64 `json:"guidance_scale,omitempty" jsonschema:"Guidance scale, 1 to 20, default 7; models that don't use guidance ignore it"`
+	Seed           *int     `json:"seed,omitempty" jsonschema:"Seed for a repeatable image; random if left out"`
+}
+
 type modelIDInput struct {
 	ModelID string `json:"model_id" jsonschema:"ID of the model"`
 }
@@ -486,6 +497,13 @@ func allTools() []*tool {
 		define[modelIDInput]("delete-generation-model", "Delete generation model",
 			"Delete a generation model that has never been used. A model with generations is refused, because deleting it would delete them; deactivate and hide it with update-generation-model instead. The default model can't be deleted. Confirm with the user before calling.",
 			http.MethodDelete, "/v1/admin/models", destructive(), superAdmin(), uuidFormat("model_id")),
+		define[createGenerationInput]("create-generation", "Create generation",
+			"Generate one image as the signed in admin and wait for it, through the same queue, worker, upload and webhook as users' generations. "+
+				"Use it to try a model by ID before users can see it, hidden and inactive models included. Steps are the model's default_inference_steps. "+
+				"It costs the admin one credit, stays private and is never submitted to the gallery. Answers the output's ID and image URL, or the worker's error. It can take up to 4 minutes when the queue is busy.",
+			http.MethodPost, "/v1/admin/generate",
+			write(), superAdmin(), uuidFormat("model_id", "scheduler_id"),
+			intRange("width", 64, 1536), intRange("height", 64, 1536), intRange("seed", 0, 2147483647)),
 		define[noInput]("list-schedulers", "List schedulers",
 			"Every scheduler with its ID and name in the worker, for choosing a new generation model's schedulers.",
 			http.MethodGet, "/v1/admin/schedulers", superAdmin()),
