@@ -72,6 +72,11 @@ func (c *RestAPI) MountAdminRoutes(r chi.Router, mw *middleware.Middleware) {
 		r.Post("/", c.HandleCreateGenerationModelForAdmin)
 		r.Delete("/", c.HandleDeleteGenerationModelForAdmin)
 	})
+	r.Route("/generate", func(r chi.Router) {
+		r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))
+		r.Use(middleware.Logger)
+		r.Post("/", c.HandleCreateGenerationForAdmin)
+	})
 	r.Route("/schedulers", func(r chi.Router) {
 		r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))
 		r.Use(middleware.Logger)
