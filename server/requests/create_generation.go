@@ -67,7 +67,7 @@ func (t *CreateGenerationRequest) ApplyDefaults() {
 		t.Height = utils.ToPtr(shared.GetCache().GetGenerationModelByID(*t.ModelId).DefaultHeight)
 	}
 	if t.InitImageUrl != "" && t.PromptStrength == nil {
-		t.PromptStrength = utils.ToPtr(shared.DEFAULT_GENERATE_PROMPT_STRENGTH)
+		t.PromptStrength = utils.ToPtr(shared.DefaultPromptStrength(*t.ModelId))
 	}
 	if t.Seed == nil || *t.Seed < 0 {
 		seededRand := rand.New(rand.NewSource(time.Now().UnixNano()))
