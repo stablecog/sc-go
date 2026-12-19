@@ -226,6 +226,8 @@ func (t *TranslatorSafetyChecker) IsImageNSFW(image []byte) (isNsfw bool, score 
 	}
 
 	r := res.Results[0]
+	// TEMP: confirm the model applies the image to "sexual" and see raw scores
+	log.Infof("🛡️ Image moderation raw | model=%s sexual_applied=%v scores=%s", res.Model, r.CategoryAppliedInputTypes.Sexual, r.CategoryScores.RawJSON())
 	score = float32(r.CategoryScores.Sexual)
 	isNsfw = r.Categories.Sexual || r.CategoryScores.Sexual > IMAGE_SEXUAL_SCORE_MAX
 	return isNsfw, score, nil
