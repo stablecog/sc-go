@@ -212,45 +212,9 @@ func (t *TranslatorSafetyChecker) TranslatePrompt(prompt string, negativePrompt 
 	return translatedPrompt, translatedNegativePrompt, nil
 }
 
-// Safety check
-func (t *TranslatorSafetyChecker) IsPromptNSFW(input string) (isNsfw bool, nsfwReason string, score float32, err error) {
-	if t.Disable {
-		return false, "", 0, nil
-	}
-	// API check
-	res, err := t.OpenaiClient.Moderations.New(t.Ctx, openai.ModerationNewParams{
-		Model: openai.ModerationModelOmniModerationLatest,
-		Input: openai.ModerationNewParamsInputUnion{OfString: openai.String(input)},
-	})
-
-	if err != nil {
-		log.Error("Error calling openai safety check", "err", err)
-		return true, "", 0, err
-	}
-
-	if len(res.Results) < 1 {
-		log.Error("Error calling openai safety check", "err", "no results")
-		err = errors.New("no results")
-		return true, "", 0, err
-	}
-
-	isMinors := res.Results[0].Categories.SexualMinors || res.Results[0].CategoryScores.SexualMinors > 0.25
-	isSexual := res.Results[0].Categories.Sexual || res.Results[0].CategoryScores.Sexual > 0.3
-	isNsfw = isMinors || isSexual
-	if isNsfw {
-		// Populate reason
-		if isMinors {
-			nsfwReason = "sexual_minors"
-			score = float32(res.Results[0].CategoryScores.SexualMinors)
-		} else {
-			nsfwReason = "sexual"
-			score = float32(res.Results[0].CategoryScores.Sexual)
-		}
-	}
-	return
-}
-
 func TranslateViaOpenAI(prompt string, client openai.Client, ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, OPENAI_TEXT_TIMEOUT)
+	defer cancel()
 	res, err := client.Chat.Completions.New(
 		ctx,
 		openai.ChatCompletionNewParams{
@@ -258,13 +222,17 @@ func TranslateViaOpenAI(prompt string, client openai.Client, ctx context.Context
 				openai.SystemMessage(OPENAI_TRANSLATOR_SYSTEM_MESSAGE),
 				openai.UserMessage(prompt),
 			},
-			Model: openai.ChatModelGPT4oMini,
+			Model:           OPENAI_TEXT_MODEL,
+			ReasoningEffort: OPENAI_TEXT_REASONING_EFFORT,
 		},
 	)
 	if err != nil {
 		return "", err
 	}
-	return res.Choices[0].Message.Content, err
+	if len(res.Choices) < 1 {
+		return "", errors.New("no choices")
+	}
+	return res.Choices[0].Message.Content, nil
 }
 
 // Write a function to check if a given array includes the given value

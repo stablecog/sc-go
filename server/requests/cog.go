@@ -2,6 +2,7 @@ package requests
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/stablecog/sc-go/shared"
@@ -79,6 +80,43 @@ type BaseCogRequest struct {
 	SignedUrls        []string  `json:"signed_urls,omitempty"`
 	WebhookPrivateUrl string    `json:"webhook_private_url,omitempty"`
 	RunpodEndpoint    *string   `json:"runpod_endpoint,omitempty"`
+	// Timings of the checks done before queueing. The worker echoes the input
+	// back, so the webhook can log them on one line with the output check.
+	SafetyTimings *SafetyTimings `json:"safety_timings,omitempty"`
+}
+
+// Milliseconds spent on each safety step of a generation. -1 means the step
+// didn't run or didn't finish before the verdict.
+type SafetyTimings struct {
+	TranslateMs        int64 `json:"translate_ms"`
+	PromptModerationMs int64 `json:"prompt_moderation_ms"`
+	PromptJudgeMs      int64 `json:"prompt_judge_ms"`
+	JudgeTokensIn      int64 `json:"judge_tokens_in"`
+	JudgeTokensOut     int64 `json:"judge_tokens_out"`
+	BannedPromptMs     int64 `json:"banned_prompt_ms"`
+	InitImageMs        int64 `json:"init_image_ms"`
+	PreTotalMs         int64 `json:"pre_total_ms"`
+}
+
+func NewSafetyTimings() *SafetyTimings {
+	return &SafetyTimings{TranslateMs: -1, PromptModerationMs: -1, PromptJudgeMs: -1, BannedPromptMs: -1, InitImageMs: -1, PreTotalMs: -1}
+}
+
+// String gives the pre-queue part of the safety log line.
+func (t *SafetyTimings) String() string {
+	if t == nil {
+		return "pre=unknown"
+	}
+	return fmt.Sprintf("translate=%s prompt_mod=%s judge=%s judge_tokens=%d/%d banned=%s init_image=%s pre_total=%s",
+		msStr(t.TranslateMs), msStr(t.PromptModerationMs), msStr(t.PromptJudgeMs), t.JudgeTokensIn, t.JudgeTokensOut,
+		msStr(t.BannedPromptMs), msStr(t.InitImageMs), msStr(t.PreTotalMs))
+}
+
+func msStr(ms int64) string {
+	if ms < 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%dms", ms)
 }
 
 // Data type is what we actually send to the cog, includes some additional metadata beyond BaseCogRequest
