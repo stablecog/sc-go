@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go/aws"
@@ -186,6 +187,11 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 		PromptStrength: generateReq.PromptStrength,
 	}
 
+	// Timings of the safety checks, logged on one line (here when blocked,
+	// otherwise by the webhook together with the output check)
+	safetyTimings := requests.NewSafetyTimings()
+	var safetyMu sync.Mutex
+
 	// The URL we send worker
 	var signedInitImageUrl string
 	// See if init image specified, validate it belongs to user, validate it exists in bucket
@@ -237,6 +243,27 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 
 		if signedInitImageUrl == "" {
 			return nil, &initSettings, &WorkerError{http.StatusBadRequest, fmt.Errorf("invalid_image_url"), ""}
+		}
+
+		// Moderate the uploaded image before generating from it
+		if !isTester {
+			s := time.Now()
+			imgBytes, err := w.SafetyChecker.DownloadImageForModeration(signedInitImageUrl)
+			var nsfw bool
+			var score float32
+			if err == nil {
+				nsfw, score, err = w.SafetyChecker.IsImageNSFWWithRetry(imgBytes)
+			}
+			safetyTimings.InitImageMs = time.Since(s).Milliseconds()
+			if err != nil {
+				log.Error("Error checking init image", "err", err)
+				log.Infof("🛡️ Safety | user=%s verdict=error_init_image | %s", user.ID, safetyTimings)
+				return nil, &initSettings, &WorkerError{http.StatusInternalServerError, fmt.Errorf("unknown_error"), ""}
+			}
+			if nsfw {
+				log.Infof("🛡️ Safety | user=%s verdict=blocked_init_image score=%.2f | %s", user.ID, score, safetyTimings)
+				return nil, &initSettings, &WorkerError{http.StatusBadRequest, fmt.Errorf("nsfw_prompt"), "init_image"}
+			}
 		}
 	}
 
@@ -419,40 +446,58 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 		translatedPrompt := generateReq.Prompt
 		translatedNegativePrompt := generateReq.NegativePrompt
 		if !isTester {
+			promptPhaseStart := time.Now()
 			translatedPrompt, translatedNegativePrompt, err = w.SafetyChecker.TranslatePrompt(generateReq.Prompt, generateReq.NegativePrompt)
+			safetyTimings.TranslateMs = time.Since(promptPhaseStart).Milliseconds()
 			if err != nil {
 				log.Error("Error translating prompt", "err", err)
 				return err
 			}
+			// Sets the total and logs the line when the request is blocked
+			finishTimings := func(verdict string) {
+				safetyMu.Lock()
+				defer safetyMu.Unlock()
+				safetyTimings.PreTotalMs = time.Since(promptPhaseStart).Milliseconds() + max(safetyTimings.InitImageMs, 0)
+				if verdict != "" {
+					log.Infof("🛡️ Safety | user=%s verdict=%s | %s", user.ID, verdict, safetyTimings)
+				}
+			}
 
-			nsfwModerationAPIResultChan := make(chan bool)
-			bannedPromptResultChan := make(chan bool)
-			errChan := make(chan error)
+			nsfwModerationAPIResultChan := make(chan bool, 1)
+			bannedPromptResultChan := make(chan bool, 1)
+			errChan := make(chan error, 2) // buffered so a check that loses the race never blocks
 
 			// Goroutine to check NSFW
 			go func() {
-				isNSFW, reason, score, err := w.SafetyChecker.IsPromptNSFW(translatedPrompt)
+				check, err := w.SafetyChecker.IsPromptNSFW(translatedPrompt, translatedNegativePrompt)
+				safetyMu.Lock()
+				safetyTimings.PromptModerationMs = check.ModerationMs
+				safetyTimings.PromptJudgeMs = check.JudgeMs
+				safetyTimings.JudgeTokensIn = check.JudgeTokensIn
+				safetyTimings.JudgeTokensOut = check.JudgeTokensOut
+				safetyMu.Unlock()
 				if err != nil {
 					log.Error("Error checking prompt NSFW", "err", err)
 					errChan <- err
 					return
 				}
-				if isNSFW {
+				if check.NSFW {
 					w.Track.GenerationFailedNSFWPrompt(
 						user,
 						requests.BaseCogRequest{
-							Prompt: generateReq.Prompt,
+							Prompt:         generateReq.Prompt,
+							NegativePrompt: generateReq.NegativePrompt,
 						},
-						"Moderation API",
+						check.Checker,
 						source,
 						translatedPrompt,
 						"",
 						0.0,
-						reason,
-						score,
+						check.Reason,
+						check.Score,
 						ipAddress,
 					)
-					errChan <- fmt.Errorf("nsfw: %s", reason)
+					errChan <- fmt.Errorf("nsfw: %s|%s", check.Reason, check.Checker)
 					return
 				}
 				nsfwModerationAPIResultChan <- true
@@ -461,6 +506,12 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 			// Goroutine to check banned embedding
 			if clipSvc != nil {
 				go func() {
+					bannedStart := time.Now()
+					defer func() {
+						safetyMu.Lock()
+						safetyTimings.BannedPromptMs = time.Since(bannedStart).Milliseconds()
+						safetyMu.Unlock()
+					}()
 					embedding, err := clipSvc.GetEmbeddingFromText(translatedPrompt, false)
 					if err != nil {
 						log.Error("Error fetching embedding", "err", err)
@@ -513,7 +564,7 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 						if isSpecialBanned {
 							errChan <- fmt.Errorf("error: unknown")
 						} else {
-							errChan <- fmt.Errorf("nsfw: %s", "sexual_minors")
+							errChan <- fmt.Errorf("nsfw: %s|%s", "sexual_minors", "Banned Prompt Embedding")
 						}
 						return
 					}
@@ -530,9 +581,15 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 				case <-bannedPromptResultChan:
 					bannedPromptDone = true
 				case err := <-errChan:
+					if strings.Contains(err.Error(), "nsfw:") {
+						finishTimings("blocked_prompt " + strings.TrimSpace(strings.SplitN(err.Error(), "nsfw:", 2)[1]))
+					} else {
+						finishTimings("error_prompt_check")
+					}
 					return err
 				}
 			}
+			finishTimings("")
 		}
 
 		remainingCredits, err = w.Repo.GetNonExpiredCreditTotalForUser(user.ID, DB)
@@ -616,6 +673,12 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 				PromptStrength:         generateReq.PromptStrength,
 				RunpodEndpoint:         model.RunpodEndpoint,
 			},
+		}
+		if !isTester {
+			safetyMu.Lock()
+			timingsCopy := *safetyTimings
+			safetyMu.Unlock()
+			cogReqBody.Input.SafetyTimings = &timingsCopy
 		}
 
 		if generateReq.NumOutputs != nil {
@@ -705,7 +768,8 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 			reason := ""
 			splitStr := strings.Split(err.Error(), "nsfw:")
 			if len(splitStr) > 1 {
-				reason = splitStr[1]
+				// "<reason>|<checker>": the checker is only for our logs
+				reason = strings.TrimSpace(strings.SplitN(splitStr[1], "|", 2)[0])
 			}
 			return nil, &initSettings, &WorkerError{http.StatusBadRequest, fmt.Errorf("nsfw_prompt"), reason}
 		}
@@ -817,6 +881,14 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 					}
 				}()
 			case requests.CogSucceeded:
+				// Every image was flagged by the output check: NSFW, not refunded
+				if len(cogMsg.Output.Images) == 0 && cogMsg.NSFWCount > 0 {
+					err := w.Repo.SetGenerationFailed(requestId.String(), shared.NSFW_ERROR, cogMsg.NSFWCount, nil)
+					if err != nil {
+						log.Error("Failed to set generation failed", "id", requestId, "err", err)
+					}
+					return nil, &initSettings, &WorkerError{http.StatusBadRequest, fmt.Errorf("nsfw_output"), ""}
+				}
 				outputs, err := w.Repo.SetGenerationSucceeded(requestId.String(), generateReq.Prompt, cogMsg.Input.Prompt, generateReq.NegativePrompt, cogMsg.Input.NegativePrompt, generateReq.SubmitToGallery, cogMsg.Output, cogMsg.NSFWCount)
 				if err != nil {
 					log.Error("Failed to set generation succeeded", "id", upscale.ID, "err", err)

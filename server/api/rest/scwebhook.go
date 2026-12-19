@@ -35,7 +35,18 @@ func (c *RestAPI) HandleSCWorkerWebhook(w http.ResponseWriter, r *http.Request) 
 		log.Errorf("Failed to parse COG webhook message, %v", err)
 		responses.ErrUnableToParseJson(w, r)
 		return
-	} else if cogMessage.Input.APIRequest {
+	}
+
+	// Check the images before anyone sees them, for every flow below
+	if c.moderateGenerationOutputs(&cogMessage) {
+		if b, err := json.Marshal(cogMessage); err == nil {
+			reqBody = b
+		} else {
+			log.Error("Error marshalling moderated worker msg", "err", err)
+		}
+	}
+
+	if cogMessage.Input.APIRequest {
 		// API request handled in a separate flow
 		err = c.Redis.Client.Publish(c.Redis.Ctx, shared.REDIS_APITOKEN_COG_CHANNEL, reqBody).Err()
 		if err != nil {
