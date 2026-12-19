@@ -261,7 +261,7 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 				return nil, &initSettings, &WorkerError{http.StatusInternalServerError, fmt.Errorf("unknown_error"), ""}
 			}
 			if nsfw {
-				log.Infof("🛡️ Safety | user=%s verdict=blocked_init_image score=%.2f | %s", user.ID, score, safetyTimings)
+				log.Infof("🛡️ Safety | user=%s verdict=blocked_init_image score=%.4f | %s", user.ID, score, safetyTimings)
 				return nil, &initSettings, &WorkerError{http.StatusBadRequest, fmt.Errorf("nsfw_prompt"), "init_image"}
 			}
 		}

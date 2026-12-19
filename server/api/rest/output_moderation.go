@@ -86,9 +86,9 @@ func (c *RestAPI) moderateGenerationOutputs(msg *requests.CogWebhookMessage) (ch
 			failed = true
 			scores = append(scores, "err")
 		case ch.nsfw:
-			scores = append(scores, fmt.Sprintf("%.2f!", ch.score))
+			scores = append(scores, fmt.Sprintf("%.4f!", ch.score))
 		default:
-			scores = append(scores, fmt.Sprintf("%.2f", ch.score))
+			scores = append(scores, fmt.Sprintf("%.4f", ch.score))
 			kept = append(kept, msg.Output.Images[i])
 		}
 	}
