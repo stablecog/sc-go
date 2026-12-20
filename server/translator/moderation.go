@@ -23,8 +23,35 @@ const OPENAI_TEXT_MODEL = "gpt-6-luna"
 // Reasoning adds latency and these tasks don't need it.
 const OPENAI_TEXT_REASONING_EFFORT = shared.ReasoningEffort("none")
 
-const OPENAI_TEXT_TIMEOUT = 15 * time.Second
-const OPENAI_MODERATION_TIMEOUT = 10 * time.Second
+// OpenAI calls usually answer in 0.2-2 s but now and then hang for 10 s and
+// more. Instead of one long wait, each attempt gets a short timeout and a
+// fresh request.
+const OPENAI_ATTEMPTS = 3
+const OPENAI_TEXT_ATTEMPT_TIMEOUT = 5 * time.Second
+const OPENAI_MODERATION_ATTEMPT_TIMEOUT = 4 * time.Second
+const OPENAI_IMAGE_ATTEMPT_TIMEOUT = 6 * time.Second
+
+// withAttempts runs fn up to attempts times, each with its own timeout. It
+// stops early on success, when the parent context ends, or on a client error
+// (4xx other than 429) that a retry can't fix.
+func withAttempts[T any](parent context.Context, what string, attempts int, perAttempt time.Duration, fn func(ctx context.Context) (T, error)) (res T, err error) {
+	for i := 1; i <= attempts; i++ {
+		ctx, cancel := context.WithTimeout(parent, perAttempt)
+		res, err = fn(ctx)
+		cancel()
+		if err == nil || parent.Err() != nil {
+			return res, err
+		}
+		var apiErr *openai.Error
+		if errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 && apiErr.StatusCode != 429 {
+			return res, err
+		}
+		if i < attempts {
+			log.Warn("OpenAI call failed, retrying", "call", what, "attempt", i, "err", err)
+		}
+	}
+	return res, err
+}
 
 // An image counts as NSFW when the moderation model flags it as sexual or
 // scores it above this.
@@ -73,8 +100,8 @@ type PromptCheck struct {
 // IsPromptNSFW checks the (translated) prompt with the moderation API and,
 // at the same time, has the text model judge the prompt together with the
 // negative prompt, which catches requests like "a woman" + negative "clothes".
-// A moderation API error fails the check; a judge error alone is logged and
-// the moderation API's verdict stands.
+// Either one flagging blocks. If one of them errors, the other's verdict
+// stands; only when both error does the check fail.
 func (t *TranslatorSafetyChecker) IsPromptNSFW(prompt string, negativePrompt string) (check PromptCheck, err error) {
 	check = PromptCheck{ModerationMs: -1, JudgeMs: -1}
 	if t.Disable {
@@ -114,6 +141,10 @@ func (t *TranslatorSafetyChecker) IsPromptNSFW(prompt string, negativePrompt str
 	}
 
 	if err != nil {
+		if judge.err == nil {
+			log.Warn("Moderation API failed, going by the prompt judge's verdict", "err", err)
+			return check, nil
+		}
 		check.NSFW, check.Checker = true, CHECKER_MODERATION_API
 		return check, err
 	}
@@ -121,11 +152,11 @@ func (t *TranslatorSafetyChecker) IsPromptNSFW(prompt string, negativePrompt str
 }
 
 func (t *TranslatorSafetyChecker) moderatePrompt(input string) (isNsfw bool, nsfwReason string, score float32, err error) {
-	ctx, cancel := context.WithTimeout(t.Ctx, OPENAI_MODERATION_TIMEOUT)
-	defer cancel()
-	res, err := t.OpenaiClient.Moderations.New(ctx, openai.ModerationNewParams{
-		Model: openai.ModerationModelOmniModerationLatest,
-		Input: openai.ModerationNewParamsInputUnion{OfString: openai.String(input)},
+	res, err := withAttempts(t.Ctx, "prompt moderation", OPENAI_ATTEMPTS, OPENAI_MODERATION_ATTEMPT_TIMEOUT, func(ctx context.Context) (*openai.ModerationNewResponse, error) {
+		return t.OpenaiClient.Moderations.New(ctx, openai.ModerationNewParams{
+			Model: openai.ModerationModelOmniModerationLatest,
+			Input: openai.ModerationNewParamsInputUnion{OfString: openai.String(input)},
+		})
 	})
 	if err != nil {
 		log.Error("Error calling openai safety check", "err", err)
@@ -159,9 +190,7 @@ func (t *TranslatorSafetyChecker) judgePrompt(prompt string, negativePrompt stri
 		return verdict, usage, err
 	}
 
-	ctx, cancel := context.WithTimeout(t.Ctx, OPENAI_TEXT_TIMEOUT)
-	defer cancel()
-	res, err := t.OpenaiClient.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
+	params := openai.ChatCompletionNewParams{
 		Model:           OPENAI_TEXT_MODEL,
 		ReasoningEffort: OPENAI_TEXT_REASONING_EFFORT,
 		Messages: []openai.ChatCompletionMessageParamUnion{
@@ -178,6 +207,9 @@ func (t *TranslatorSafetyChecker) judgePrompt(prompt string, negativePrompt stri
 				},
 			},
 		},
+	}
+	res, err := withAttempts(t.Ctx, "prompt judge", OPENAI_ATTEMPTS, OPENAI_TEXT_ATTEMPT_TIMEOUT, func(ctx context.Context) (*openai.ChatCompletion, error) {
+		return t.OpenaiClient.Chat.Completions.New(ctx, params)
 	})
 	if err != nil {
 		return verdict, usage, err
@@ -206,9 +238,7 @@ func (t *TranslatorSafetyChecker) IsImageNSFW(image []byte) (isNsfw bool, score 
 	}
 	dataURL := fmt.Sprintf("data:%s;base64,%s", http.DetectContentType(image), base64.StdEncoding.EncodeToString(image))
 
-	ctx, cancel := context.WithTimeout(t.Ctx, OPENAI_MODERATION_TIMEOUT)
-	defer cancel()
-	res, err := t.OpenaiClient.Moderations.New(ctx, openai.ModerationNewParams{
+	params := openai.ModerationNewParams{
 		Model: openai.ModerationModelOmniModerationLatest,
 		Input: openai.ModerationNewParamsInputUnion{
 			OfModerationMultiModalArray: []openai.ModerationMultiModalInputUnionParam{
@@ -217,6 +247,9 @@ func (t *TranslatorSafetyChecker) IsImageNSFW(image []byte) (isNsfw bool, score 
 				}},
 			},
 		},
+	}
+	res, err := withAttempts(t.Ctx, "image moderation", OPENAI_ATTEMPTS, OPENAI_IMAGE_ATTEMPT_TIMEOUT, func(ctx context.Context) (*openai.ModerationNewResponse, error) {
+		return t.OpenaiClient.Moderations.New(ctx, params)
 	})
 	if err != nil {
 		return true, 0, err
@@ -229,17 +262,6 @@ func (t *TranslatorSafetyChecker) IsImageNSFW(image []byte) (isNsfw bool, score 
 	score = float32(r.CategoryScores.Sexual)
 	isNsfw = r.Categories.Sexual || r.CategoryScores.Sexual > IMAGE_SEXUAL_SCORE_MAX
 	return isNsfw, score, nil
-}
-
-// IsImageNSFWWithRetry tries once more when the first call errors.
-func (t *TranslatorSafetyChecker) IsImageNSFWWithRetry(image []byte) (isNsfw bool, score float32, err error) {
-	isNsfw, score, err = t.IsImageNSFW(image)
-	if err == nil {
-		return
-	}
-	log.Warn("Image moderation failed, retrying", "err", err)
-	time.Sleep(500 * time.Millisecond)
-	return t.IsImageNSFW(image)
 }
 
 // DownloadImageForModeration fetches an image over HTTP, up to the size the

@@ -64,7 +64,7 @@ func (c *RestAPI) moderateGenerationOutputs(msg *requests.CogWebhookMessage) (ch
 			ch.downMs = time.Since(s).Milliseconds()
 			if err == nil {
 				s = time.Now()
-				ch.nsfw, ch.score, err = c.SafetyChecker.IsImageNSFWWithRetry(data)
+				ch.nsfw, ch.score, err = c.SafetyChecker.IsImageNSFW(data)
 				ch.moderMs = time.Since(s).Milliseconds()
 			}
 			ch.err = err

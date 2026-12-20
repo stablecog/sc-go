@@ -252,7 +252,7 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 			var nsfw bool
 			var score float32
 			if err == nil {
-				nsfw, score, err = w.SafetyChecker.IsImageNSFWWithRetry(imgBytes)
+				nsfw, score, err = w.SafetyChecker.IsImageNSFW(imgBytes)
 			}
 			safetyTimings.InitImageMs = time.Since(s).Milliseconds()
 			if err != nil {

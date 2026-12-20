@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	openai "github.com/openai/openai-go/v3"
 	openaiOption "github.com/openai/openai-go/v3/option"
@@ -22,6 +23,9 @@ type fakeOpenAI struct {
 	sexualScore float64
 	judgeNSFW   bool
 	judgeStatus int
+	// moderation calls that hang (first N) or fail with this status (all)
+	moderationHangs  int
+	moderationStatus int
 }
 
 func (f *fakeOpenAI) handler(w http.ResponseWriter, r *http.Request) {
@@ -34,6 +38,24 @@ func (f *fakeOpenAI) handler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch r.URL.Path {
 	case "/moderations":
+		if f.moderationStatus != 0 {
+			w.WriteHeader(f.moderationStatus)
+			w.Write([]byte(`{"error":{"message":"down"}}`))
+			return
+		}
+		f.mu.Lock()
+		hang := f.moderationHangs > 0
+		if hang {
+			f.moderationHangs--
+		}
+		f.mu.Unlock()
+		if hang {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(30 * time.Second):
+			}
+			return
+		}
 		flagged := f.sexualScore > 0.5
 		json.NewEncoder(w).Encode(map[string]any{
 			"id": "modr-1", "model": "omni-moderation-latest",
@@ -171,4 +193,42 @@ func TestTranslationUsesLuna(t *testing.T) {
 	req := f.bodies["/chat/completions"][0]
 	assert.Equal(t, OPENAI_TEXT_MODEL, req["model"])
 	assert.Equal(t, "none", req["reasoning_effort"])
+}
+
+func TestHangingModerationIsRetried(t *testing.T) {
+	f := &fakeOpenAI{sexualScore: 0.01, moderationHangs: 1}
+	c, done := newFakeChecker(f)
+	defer done()
+
+	s := time.Now()
+	check, err := c.IsPromptNSFW("a red fox in snow", "")
+	assert.Nil(t, err)
+	assert.False(t, check.NSFW)
+	// one attempt timed out, the next answered
+	assert.Len(t, f.bodies["/moderations"], 2)
+	assert.Less(t, time.Since(s), OPENAI_MODERATION_ATTEMPT_TIMEOUT+3*time.Second)
+}
+
+func TestModerationDownFallsBackToJudge(t *testing.T) {
+	f := &fakeOpenAI{moderationStatus: http.StatusInternalServerError}
+	c, done := newFakeChecker(f)
+	defer done()
+
+	check, err := c.IsPromptNSFW("a red fox in snow", "")
+	assert.Nil(t, err)
+	assert.False(t, check.NSFW)
+
+	f.judgeNSFW = true
+	check, err = c.IsPromptNSFW("a woman on a beach", "clothes")
+	assert.Nil(t, err)
+	assert.True(t, check.NSFW)
+}
+
+func TestBothDownFails(t *testing.T) {
+	f := &fakeOpenAI{moderationStatus: http.StatusInternalServerError, judgeStatus: http.StatusInternalServerError}
+	c, done := newFakeChecker(f)
+	defer done()
+
+	_, err := c.IsPromptNSFW("a red fox in snow", "")
+	assert.NotNil(t, err)
 }
