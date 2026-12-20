@@ -213,19 +213,17 @@ func (t *TranslatorSafetyChecker) TranslatePrompt(prompt string, negativePrompt 
 }
 
 func TranslateViaOpenAI(prompt string, client openai.Client, ctx context.Context) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, OPENAI_TEXT_TIMEOUT)
-	defer cancel()
-	res, err := client.Chat.Completions.New(
-		ctx,
-		openai.ChatCompletionNewParams{
-			Messages: []openai.ChatCompletionMessageParamUnion{
-				openai.SystemMessage(OPENAI_TRANSLATOR_SYSTEM_MESSAGE),
-				openai.UserMessage(prompt),
-			},
-			Model:           OPENAI_TEXT_MODEL,
-			ReasoningEffort: OPENAI_TEXT_REASONING_EFFORT,
+	params := openai.ChatCompletionNewParams{
+		Messages: []openai.ChatCompletionMessageParamUnion{
+			openai.SystemMessage(OPENAI_TRANSLATOR_SYSTEM_MESSAGE),
+			openai.UserMessage(prompt),
 		},
-	)
+		Model:           OPENAI_TEXT_MODEL,
+		ReasoningEffort: OPENAI_TEXT_REASONING_EFFORT,
+	}
+	res, err := withAttempts(ctx, "translation", OPENAI_ATTEMPTS, OPENAI_TEXT_ATTEMPT_TIMEOUT, func(ctx context.Context) (*openai.ChatCompletion, error) {
+		return client.Chat.Completions.New(ctx, params)
+	})
 	if err != nil {
 		return "", err
 	}
