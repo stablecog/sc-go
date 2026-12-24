@@ -68,18 +68,15 @@ type BaseCogRequest struct {
 	WebhookToken           uuid.UUID          `json:"webhook_token"`
 	// Upscale specific
 	Image        string             `json:"image_to_upscale,omitempty"`
-	Images       []string           `json:"images,omitempty"`
 	Type         UpscaleRequestType `json:"type,omitempty"`
 	UpscaleModel string             `json:"upscale_model,omitempty"`
 	// Voiceover specific
-	Speaker           string    `json:"speaker,omitempty"`
-	Temp              *float32  `json:"temperature,omitempty"`
-	DenoiseAudio      *bool     `json:"denoise_audio,omitempty"`
-	RemoveSilence     *bool     `json:"remove_silence,omitempty"`
-	SpeakerId         uuid.UUID `json:"speaker_id,omitempty"`
-	SignedUrls        []string  `json:"signed_urls,omitempty"`
-	WebhookPrivateUrl string    `json:"webhook_private_url,omitempty"`
-	RunpodEndpoint    *string   `json:"runpod_endpoint,omitempty"`
+	Speaker       string    `json:"speaker,omitempty"`
+	Temp          *float32  `json:"temperature,omitempty"`
+	DenoiseAudio  *bool     `json:"denoise_audio,omitempty"`
+	RemoveSilence *bool     `json:"remove_silence,omitempty"`
+	SpeakerId     uuid.UUID `json:"speaker_id,omitempty"`
+	SignedUrls    []string  `json:"signed_urls,omitempty"`
 	// Timings of the checks done before queueing. The worker echoes the input
 	// back, so the webhook can log them on one line with the output check.
 	SafetyTimings *SafetyTimings `json:"safety_timings,omitempty"`

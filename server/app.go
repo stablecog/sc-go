@@ -21,7 +21,6 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/go-co-op/gocron"
 	"github.com/google/uuid"
-	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	chiprometheus "github.com/stablecog/chi-prometheus"
@@ -1081,16 +1080,6 @@ func main() {
 	}
 	defer rabbitmqClient.Close()
 
-	// Setup asynq client
-	options := redis.Client.Options()
-	redisOptions := asynq.RedisClientOpt{
-		Addr:     options.Addr,
-		DB:       options.DB,
-		Password: options.Password,
-	}
-	asynqClient := asynq.NewClient(redisOptions)
-	defer asynqClient.Close()
-
 	// Create controller
 	apiTokenSmap := shared.NewSyncMap[chan requests.CogWebhookMessage]()
 	safetyChecker := translator.NewTranslatorSafetyChecker(ctx, utils.GetEnv().OpenAIApiKey, false, redis)
@@ -1131,7 +1120,6 @@ func main() {
 			S3Img:          s3ClientImg,
 			S3:             s3Client,
 			MQClient:       rabbitmqClient,
-			AsynqClient:    asynqClient,
 		},
 	}
 
@@ -1227,12 +1215,6 @@ func main() {
 	// app.Get("/clipq", hc.HandleClipQSearch)
 	app.Route("/v1", func(r chi.Router) {
 		r.Get("/health", hc.HandleHealth)
-
-		// Model health
-		r.Route("/model", func(r chi.Router) {
-			r.Use(mw.RateLimit(5, "srv", 1*time.Second))
-			r.Get("/health/{model}", hc.HandleRunpodWorkerHealth)
-		})
 
 		r.Route("/email", func(r chi.Router) {
 			r.Use(middleware.Logger)

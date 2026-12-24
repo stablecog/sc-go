@@ -26,10 +26,6 @@ type UpscaleModel struct {
 	IsDefault bool `json:"is_default,omitempty"`
 	// IsHidden holds the value of the "is_hidden" field.
 	IsHidden bool `json:"is_hidden,omitempty"`
-	// RunpodEndpoint holds the value of the "runpod_endpoint" field.
-	RunpodEndpoint *string `json:"runpod_endpoint,omitempty"`
-	// RunpodActive holds the value of the "runpod_active" field.
-	RunpodActive bool `json:"runpod_active,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
@@ -63,9 +59,9 @@ func (*UpscaleModel) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case upscalemodel.FieldIsActive, upscalemodel.FieldIsDefault, upscalemodel.FieldIsHidden, upscalemodel.FieldRunpodActive:
+		case upscalemodel.FieldIsActive, upscalemodel.FieldIsDefault, upscalemodel.FieldIsHidden:
 			values[i] = new(sql.NullBool)
-		case upscalemodel.FieldNameInWorker, upscalemodel.FieldRunpodEndpoint:
+		case upscalemodel.FieldNameInWorker:
 			values[i] = new(sql.NullString)
 		case upscalemodel.FieldCreatedAt, upscalemodel.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -115,19 +111,6 @@ func (um *UpscaleModel) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field is_hidden", values[i])
 			} else if value.Valid {
 				um.IsHidden = value.Bool
-			}
-		case upscalemodel.FieldRunpodEndpoint:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field runpod_endpoint", values[i])
-			} else if value.Valid {
-				um.RunpodEndpoint = new(string)
-				*um.RunpodEndpoint = value.String
-			}
-		case upscalemodel.FieldRunpodActive:
-			if value, ok := values[i].(*sql.NullBool); !ok {
-				return fmt.Errorf("unexpected type %T for field runpod_active", values[i])
-			} else if value.Valid {
-				um.RunpodActive = value.Bool
 			}
 		case upscalemodel.FieldCreatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -193,14 +176,6 @@ func (um *UpscaleModel) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("is_hidden=")
 	builder.WriteString(fmt.Sprintf("%v", um.IsHidden))
-	builder.WriteString(", ")
-	if v := um.RunpodEndpoint; v != nil {
-		builder.WriteString("runpod_endpoint=")
-		builder.WriteString(*v)
-	}
-	builder.WriteString(", ")
-	builder.WriteString("runpod_active=")
-	builder.WriteString(fmt.Sprintf("%v", um.RunpodActive))
 	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(um.CreatedAt.Format(time.ANSIC))

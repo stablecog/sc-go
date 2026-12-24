@@ -55,9 +55,7 @@ func (c *RestAPI) MountAdminRoutes(r chi.Router, mw *middleware.Middleware) {
 	r.Route("/system", func(r chi.Router) {
 		r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))
 		r.Use(middleware.Logger)
-		r.Get("/status", c.HandleSystemStatus)
 		r.Get("/health", c.HandleSystemHealthForAdmin)
-		r.Post("/change-backend", c.HandleSystemChangeBackend)
 	})
 	r.Route("/stats", func(r chi.Router) {
 		r.Use(mw.AuthMiddleware(middleware.AuthLevelSuperAdmin))

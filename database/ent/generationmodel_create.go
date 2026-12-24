@@ -80,34 +80,6 @@ func (gmc *GenerationModelCreate) SetNillableIsHidden(b *bool) *GenerationModelC
 	return gmc
 }
 
-// SetRunpodEndpoint sets the "runpod_endpoint" field.
-func (gmc *GenerationModelCreate) SetRunpodEndpoint(s string) *GenerationModelCreate {
-	gmc.mutation.SetRunpodEndpoint(s)
-	return gmc
-}
-
-// SetNillableRunpodEndpoint sets the "runpod_endpoint" field if the given value is not nil.
-func (gmc *GenerationModelCreate) SetNillableRunpodEndpoint(s *string) *GenerationModelCreate {
-	if s != nil {
-		gmc.SetRunpodEndpoint(*s)
-	}
-	return gmc
-}
-
-// SetRunpodActive sets the "runpod_active" field.
-func (gmc *GenerationModelCreate) SetRunpodActive(b bool) *GenerationModelCreate {
-	gmc.mutation.SetRunpodActive(b)
-	return gmc
-}
-
-// SetNillableRunpodActive sets the "runpod_active" field if the given value is not nil.
-func (gmc *GenerationModelCreate) SetNillableRunpodActive(b *bool) *GenerationModelCreate {
-	if b != nil {
-		gmc.SetRunpodActive(*b)
-	}
-	return gmc
-}
-
 // SetDisplayWeight sets the "display_weight" field.
 func (gmc *GenerationModelCreate) SetDisplayWeight(i int32) *GenerationModelCreate {
 	gmc.mutation.SetDisplayWeight(i)
@@ -297,10 +269,6 @@ func (gmc *GenerationModelCreate) defaults() {
 		v := generationmodel.DefaultIsHidden
 		gmc.mutation.SetIsHidden(v)
 	}
-	if _, ok := gmc.mutation.RunpodActive(); !ok {
-		v := generationmodel.DefaultRunpodActive
-		gmc.mutation.SetRunpodActive(v)
-	}
 	if _, ok := gmc.mutation.DisplayWeight(); !ok {
 		v := generationmodel.DefaultDisplayWeight
 		gmc.mutation.SetDisplayWeight(v)
@@ -347,9 +315,6 @@ func (gmc *GenerationModelCreate) check() error {
 	}
 	if _, ok := gmc.mutation.IsHidden(); !ok {
 		return &ValidationError{Name: "is_hidden", err: errors.New(`ent: missing required field "GenerationModel.is_hidden"`)}
-	}
-	if _, ok := gmc.mutation.RunpodActive(); !ok {
-		return &ValidationError{Name: "runpod_active", err: errors.New(`ent: missing required field "GenerationModel.runpod_active"`)}
 	}
 	if _, ok := gmc.mutation.DisplayWeight(); !ok {
 		return &ValidationError{Name: "display_weight", err: errors.New(`ent: missing required field "GenerationModel.display_weight"`)}
@@ -424,14 +389,6 @@ func (gmc *GenerationModelCreate) createSpec() (*GenerationModel, *sqlgraph.Crea
 	if value, ok := gmc.mutation.IsHidden(); ok {
 		_spec.SetField(generationmodel.FieldIsHidden, field.TypeBool, value)
 		_node.IsHidden = value
-	}
-	if value, ok := gmc.mutation.RunpodEndpoint(); ok {
-		_spec.SetField(generationmodel.FieldRunpodEndpoint, field.TypeString, value)
-		_node.RunpodEndpoint = &value
-	}
-	if value, ok := gmc.mutation.RunpodActive(); ok {
-		_spec.SetField(generationmodel.FieldRunpodActive, field.TypeBool, value)
-		_node.RunpodActive = value
 	}
 	if value, ok := gmc.mutation.DisplayWeight(); ok {
 		_spec.SetField(generationmodel.FieldDisplayWeight, field.TypeInt32, value)
@@ -602,36 +559,6 @@ func (u *GenerationModelUpsert) SetIsHidden(v bool) *GenerationModelUpsert {
 // UpdateIsHidden sets the "is_hidden" field to the value that was provided on create.
 func (u *GenerationModelUpsert) UpdateIsHidden() *GenerationModelUpsert {
 	u.SetExcluded(generationmodel.FieldIsHidden)
-	return u
-}
-
-// SetRunpodEndpoint sets the "runpod_endpoint" field.
-func (u *GenerationModelUpsert) SetRunpodEndpoint(v string) *GenerationModelUpsert {
-	u.Set(generationmodel.FieldRunpodEndpoint, v)
-	return u
-}
-
-// UpdateRunpodEndpoint sets the "runpod_endpoint" field to the value that was provided on create.
-func (u *GenerationModelUpsert) UpdateRunpodEndpoint() *GenerationModelUpsert {
-	u.SetExcluded(generationmodel.FieldRunpodEndpoint)
-	return u
-}
-
-// ClearRunpodEndpoint clears the value of the "runpod_endpoint" field.
-func (u *GenerationModelUpsert) ClearRunpodEndpoint() *GenerationModelUpsert {
-	u.SetNull(generationmodel.FieldRunpodEndpoint)
-	return u
-}
-
-// SetRunpodActive sets the "runpod_active" field.
-func (u *GenerationModelUpsert) SetRunpodActive(v bool) *GenerationModelUpsert {
-	u.Set(generationmodel.FieldRunpodActive, v)
-	return u
-}
-
-// UpdateRunpodActive sets the "runpod_active" field to the value that was provided on create.
-func (u *GenerationModelUpsert) UpdateRunpodActive() *GenerationModelUpsert {
-	u.SetExcluded(generationmodel.FieldRunpodActive)
 	return u
 }
 
@@ -855,41 +782,6 @@ func (u *GenerationModelUpsertOne) SetIsHidden(v bool) *GenerationModelUpsertOne
 func (u *GenerationModelUpsertOne) UpdateIsHidden() *GenerationModelUpsertOne {
 	return u.Update(func(s *GenerationModelUpsert) {
 		s.UpdateIsHidden()
-	})
-}
-
-// SetRunpodEndpoint sets the "runpod_endpoint" field.
-func (u *GenerationModelUpsertOne) SetRunpodEndpoint(v string) *GenerationModelUpsertOne {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.SetRunpodEndpoint(v)
-	})
-}
-
-// UpdateRunpodEndpoint sets the "runpod_endpoint" field to the value that was provided on create.
-func (u *GenerationModelUpsertOne) UpdateRunpodEndpoint() *GenerationModelUpsertOne {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.UpdateRunpodEndpoint()
-	})
-}
-
-// ClearRunpodEndpoint clears the value of the "runpod_endpoint" field.
-func (u *GenerationModelUpsertOne) ClearRunpodEndpoint() *GenerationModelUpsertOne {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.ClearRunpodEndpoint()
-	})
-}
-
-// SetRunpodActive sets the "runpod_active" field.
-func (u *GenerationModelUpsertOne) SetRunpodActive(v bool) *GenerationModelUpsertOne {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.SetRunpodActive(v)
-	})
-}
-
-// UpdateRunpodActive sets the "runpod_active" field to the value that was provided on create.
-func (u *GenerationModelUpsertOne) UpdateRunpodActive() *GenerationModelUpsertOne {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.UpdateRunpodActive()
 	})
 }
 
@@ -1297,41 +1189,6 @@ func (u *GenerationModelUpsertBulk) SetIsHidden(v bool) *GenerationModelUpsertBu
 func (u *GenerationModelUpsertBulk) UpdateIsHidden() *GenerationModelUpsertBulk {
 	return u.Update(func(s *GenerationModelUpsert) {
 		s.UpdateIsHidden()
-	})
-}
-
-// SetRunpodEndpoint sets the "runpod_endpoint" field.
-func (u *GenerationModelUpsertBulk) SetRunpodEndpoint(v string) *GenerationModelUpsertBulk {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.SetRunpodEndpoint(v)
-	})
-}
-
-// UpdateRunpodEndpoint sets the "runpod_endpoint" field to the value that was provided on create.
-func (u *GenerationModelUpsertBulk) UpdateRunpodEndpoint() *GenerationModelUpsertBulk {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.UpdateRunpodEndpoint()
-	})
-}
-
-// ClearRunpodEndpoint clears the value of the "runpod_endpoint" field.
-func (u *GenerationModelUpsertBulk) ClearRunpodEndpoint() *GenerationModelUpsertBulk {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.ClearRunpodEndpoint()
-	})
-}
-
-// SetRunpodActive sets the "runpod_active" field.
-func (u *GenerationModelUpsertBulk) SetRunpodActive(v bool) *GenerationModelUpsertBulk {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.SetRunpodActive(v)
-	})
-}
-
-// UpdateRunpodActive sets the "runpod_active" field to the value that was provided on create.
-func (u *GenerationModelUpsertBulk) UpdateRunpodActive() *GenerationModelUpsertBulk {
-	return u.Update(func(s *GenerationModelUpsert) {
-		s.UpdateRunpodActive()
 	})
 }
 

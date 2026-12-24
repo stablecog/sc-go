@@ -14,7 +14,6 @@ import (
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/s3"
 	"github.com/go-co-op/gocron"
-	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
 	"github.com/stablecog/sc-go/cron/discord"
 	"github.com/stablecog/sc-go/cron/jobs"
@@ -148,16 +147,6 @@ func main() {
 	}
 	defer rabbitmqClient.Close()
 
-	// Setup asynq client
-	options := redis.Client.Options()
-	redisOptions := asynq.RedisClientOpt{
-		Addr:     options.Addr,
-		DB:       options.DB,
-		Password: options.Password,
-	}
-	asynqClient := asynq.NewClient(redisOptions)
-	defer asynqClient.Close()
-
 	// Create a job runner
 	jobRunner := jobs.JobRunner{
 		Repo:         repo,
@@ -171,7 +160,6 @@ func main() {
 		Qdrant:       qdrantClient,
 		MQClient:     rabbitmqClient,
 		CLIP:         clip.NewClipService(redis, safetyChecker),
-		AsynqClient:  asynqClient,
 		SupabaseAuth: database.NewSupabaseAuth(),
 		HTTP:         &http.Client{},
 	}

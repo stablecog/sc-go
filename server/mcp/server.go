@@ -41,11 +41,11 @@ Gallery moderation: users submit generation outputs to the public gallery. list-
 
 Users: list-users searches by email, username or ID; get-user shows one user's subscription, credits, roles, ban state, usage counts and API tokens; list-user-operations shows what they generated and what it cost. gift-credits adds a pack from list-credit-types. ban-users and ban-domains lock people out and, with delete_data, delete their data 24 hours later; unbanning before then cancels the deletion. ban-domains also bans every existing user on the domain.
 
-System: get-system-health shows the generation backend (sc-worker or runpod-serverless), worker health, the queue and RunPod endpoints. get-stats summarizes users and activity over a window. list-generation-models and update-generation-model control which models are available and where they run. query-logs reads the services' logs from Loki; list-log-sources lists the applications and workers to filter by.
+System: get-system-health shows worker health, the queue and work in flight. get-stats summarizes users and activity over a window. list-generation-models and update-generation-model control which models are available. query-logs reads the services' logs from Loki; list-log-sources lists the applications and workers to filter by.
 
 Models: create-generation-model and create-upscale-model add a model the worker already serves; it starts hidden so it can be tried by ID with create-generation, which makes one image as the signed in admin and waits for it, then update-generation-model or update-upscale-model shows it or makes it the default. list-schedulers gives the scheduler IDs a generation model needs, create-scheduler adds one the worker supports, and update-generation-model changes a model's schedulers and defaults. delete-scheduler only deletes a scheduler nothing uses. delete-generation-model and delete-upscale-model only delete models that were never used, since deleting a model deletes its history; retire a used model by setting is_active false and is_hidden true.
 
-Lists page with cursor: pass the next value of the previous page. Tools that ban, delete or switch the backend affect real users at once, so state what will happen and get the user's confirmation before calling them. Every tool call is recorded in an audit log (list-mcp-audit-log).`
+Lists page with cursor: pass the next value of the previous page. Tools that ban or delete affect real users at once, so state what will happen and get the user's confirmation before calling them. Every tool call is recorded in an audit log (list-mcp-audit-log).`
 )
 
 type Options struct {

@@ -21,28 +21,15 @@ import (
 
 // ── How health is decided ────────────────────────────────────────────────────
 //
-// The status this job tracks is the health of the MAIN SC worker (the MQ
-// path), not "is the system serving" — during a Runpod failover the system
-// serves fine while the main worker may still be down.
-//
 // 1. Only a synthetic test generation can produce a verdict. Traffic signals
 //    merely decide whether a test is needed: a high non-NSFW failure rate
 //    among recent real generations, or silence (no successful generation
 //    within noSuccessfulGenerationWindow), triggers a probe — real traffic
 //    can fail for reasons that have nothing to do with the worker, so it is
 //    never trusted as a verdict on its own.
-// 2. Tester generations always force the main-worker MQ path (see
-//    scworker.CreateGeneration), bypassing the RunpodActive routing flag.
-//    While a failover this job initiated is active, every run probes: real
-//    traffic routes through Runpod then and says nothing about the main
-//    worker, so only successful probes can build the recovery streak.
-// 3. Test failures are classified: 4xx responses mean the *test* is broken
-//    (credits, auth, rate limit) — never the worker — and must not trigger a
-//    failover. Timeouts / 5xx / transport errors count against the worker.
-// 4. Failover has hysteresis: Runpod serverless is only enabled after
-//    consecutiveUnhealthyChecksForFailover consecutive unhealthy runs, and is
-//    automatically disabled again after consecutiveHealthyChecksForRecovery
-//    consecutive healthy runs — but only if this job was the one to enable it.
+// 2. Test failures are classified: 4xx responses mean the *test* is broken
+//    (credits, auth, rate limit) — never the worker — and give UNKNOWN.
+//    Timeouts / 5xx / transport errors count against the worker.
 
 // Considered failed if failed/(succeeded+failed) > maxGenerationFailWithoutNSFWRate
 // among real generations completed within noSuccessfulGenerationWindow.
@@ -84,12 +71,6 @@ const testGenerationRetryBaseDelay = 5 * time.Second
 // start-of-run snapshot becomes meaningless by the time the embed is posted.
 const healthCheckBudget = 200 * time.Second
 
-// Hysteresis: how many consecutive non-HEALTHY/HEALTHY verdicts are required
-// before enabling/disabling Runpod serverless. A single bad run (one slow
-// generation, one network blip) must never flip production to the fallback.
-const consecutiveUnhealthyChecksForFailover = 2
-const consecutiveHealthyChecksForRecovery = 5
-
 const HEALTH_JOB_NAME = "HEALTH_JOB"
 
 // CheckHealth cron job
@@ -129,19 +110,6 @@ func (j *JobRunner) CheckSCWorkerHealth(log Logger) error {
 		lastSuccessfulGenerationTime = successfulGenerations[0].CreatedAt
 	}
 
-	// Runpod routing state is needed BEFORE the verdict: while Runpod serverless
-	// is active, real traffic routes through Runpod, so traffic stats say
-	// nothing about the main SC worker.
-	isRunpodServerlessActive, runpodServerlessErr := j.Repo.IsRunpodServerlessActive()
-
-	if runpodServerlessErr != nil {
-		log.Errorf("🏃‍♂️‍➡️📦 🔴 Couldn't check if Runpod serverless is active: %v", runpodServerlessErr)
-	}
-
-	if isRunpodServerlessActive {
-		log.Infof("🏃‍♂️‍➡️📦 🟢 Runpod serverless is active")
-	}
-
 	workerHealthStatus := shared.HEALTHY
 	// The reason behind a non-HEALTHY verdict; surfaced in the Discord embed so
 	// the alert itself says what actually went wrong.
@@ -153,12 +121,7 @@ func (j *JobRunner) CheckSCWorkerHealth(log Logger) error {
 	// Decide whether a synthetic test generation is needed. Traffic signals are
 	// triggers only — the probe is the verdict.
 	runTestGeneration := false
-	if isRunpodServerlessActive && j.runpodAutoEnabled {
-		// Recovery assessment: real traffic is on Runpod, so only a probe forced
-		// through the main worker can tell whether it recovered.
-		runTestGeneration = true
-		log.Infof("Runpod serverless failover is active, probing the main worker with a test generation...")
-	} else if completed >= minCompletedToJudgeByTraffic && float64(failed)/float64(completed) > maxGenerationFailWithoutNSFWRate {
+	if completed >= minCompletedToJudgeByTraffic && float64(failed)/float64(completed) > maxGenerationFailWithoutNSFWRate {
 		// Real traffic is failing suspiciously often, but generations can fail
 		// for user-side reasons — confirm with a probe before any verdict.
 		runTestGeneration = true
@@ -190,26 +153,15 @@ func (j *JobRunner) CheckSCWorkerHealth(log Logger) error {
 			var tgErr *TestGenerationError
 			if errors.As(errTest, &tgErr) && tgErr.IsNotWorkerFault() {
 				// The test itself is broken, the worker state is unknown. Alert
-				// loudly (Discord pings on non-healthy) but never fail over on it.
+				// loudly (Discord pings on non-healthy) but never blame the worker.
 				workerHealthStatus = shared.UNKNOWN
-				log.Errorf("🧪 🟡 Test generation failed for a reason that is not the worker's fault -> health UNKNOWN, not failing over: %v", errTest)
+				log.Errorf("🧪 🟡 Test generation failed for a reason that is not the worker's fault -> health UNKNOWN: %v", errTest)
 			} else {
 				workerHealthStatus = shared.UNHEALTHY
 				log.Infof("SC Worker test generation failed -> Assuming unhealthy")
 			}
 			healthErr = errTest
 		}
-	}
-
-	// Hysteresis bookkeeping. UNKNOWN runs are inconclusive and freeze both
-	// streaks: they neither build towards failover nor towards recovery.
-	switch workerHealthStatus {
-	case shared.HEALTHY:
-		j.consecutiveHealthyChecks++
-		j.consecutiveUnhealthyChecks = 0
-	case shared.UNHEALTHY:
-		j.consecutiveUnhealthyChecks++
-		j.consecutiveHealthyChecks = 0
 	}
 
 	log.Infof("Done checking health in %dms", time.Since(asOf).Milliseconds())
@@ -223,44 +175,11 @@ func (j *JobRunner) CheckSCWorkerHealth(log Logger) error {
 		log.Infof("🟢 Wrote SC Worker health status to Redis: %d", workerHealthStatus)
 	}
 
-	// Failover, gated by hysteresis
-	if workerHealthStatus == shared.UNHEALTHY && !isRunpodServerlessActive {
-		if j.consecutiveUnhealthyChecks >= consecutiveUnhealthyChecksForFailover {
-			err := j.Repo.EnableRunpodServerless()
-			if err != nil {
-				log.Errorf("🏃‍♂️‍➡️📦 🔴 Couldn't activate Runpod serverless: %v", err)
-				runpodServerlessErr = err
-			} else {
-				log.Infof("🏃‍♂️‍➡️📦 🟢 Activated Runpod serverless after %d consecutive unhealthy checks", j.consecutiveUnhealthyChecks)
-				isRunpodServerlessActive = true
-				j.runpodAutoEnabled = true
-			}
-		} else {
-			log.Infof("🏃‍♂️‍➡️📦 🟡 Unhealthy streak %d/%d — not failing over to Runpod serverless yet", j.consecutiveUnhealthyChecks, consecutiveUnhealthyChecksForFailover)
-		}
-	}
-
-	// Auto-recovery: only undo a failover this job performed itself, so a
-	// manually enabled Runpod (admin endpoint) is never fought by the cron.
-	if workerHealthStatus == shared.HEALTHY && isRunpodServerlessActive && j.runpodAutoEnabled && j.consecutiveHealthyChecks >= consecutiveHealthyChecksForRecovery {
-		err := j.Repo.DisableRunpodServerless()
-		if err != nil {
-			log.Errorf("🏃‍♂️‍➡️📦 🔴 Couldn't deactivate Runpod serverless: %v", err)
-			runpodServerlessErr = err
-		} else {
-			log.Infof("🏃‍♂️‍➡️📦 🟢 Deactivated Runpod serverless after %d consecutive healthy checks", j.consecutiveHealthyChecks)
-			isRunpodServerlessActive = false
-			j.runpodAutoEnabled = false
-		}
-	}
-
 	return j.Discord.SendDiscordNotificationIfNeeded(
 		workerHealthStatus,
 		generations,
 		lastGenerationTime,
 		lastSuccessfulGenerationTime,
-		isRunpodServerlessActive,
-		runpodServerlessErr,
 		healthErr,
 		asOf,
 	)
@@ -322,7 +241,7 @@ func (e *TestGenerationError) Error() string {
 // IsNotWorkerFault reports whether the failure is attributable to the test
 // itself (missing key, or a 4xx rejection: insufficient credits, auth, rate
 // limit, nsfw) rather than the worker pipeline. These must never count as
-// UNHEALTHY or trigger a Runpod failover.
+// UNHEALTHY.
 func (e *TestGenerationError) IsNotWorkerFault() bool {
 	return e.Misconfigured || (e.StatusCode >= 400 && e.StatusCode < 500)
 }

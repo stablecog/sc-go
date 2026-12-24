@@ -23,10 +23,6 @@ const (
 	FieldIsDefault = "is_default"
 	// FieldIsHidden holds the string denoting the is_hidden field in the database.
 	FieldIsHidden = "is_hidden"
-	// FieldRunpodEndpoint holds the string denoting the runpod_endpoint field in the database.
-	FieldRunpodEndpoint = "runpod_endpoint"
-	// FieldRunpodActive holds the string denoting the runpod_active field in the database.
-	FieldRunpodActive = "runpod_active"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
 	FieldCreatedAt = "created_at"
 	// FieldUpdatedAt holds the string denoting the updated_at field in the database.
@@ -51,8 +47,6 @@ var Columns = []string{
 	FieldIsActive,
 	FieldIsDefault,
 	FieldIsHidden,
-	FieldRunpodEndpoint,
-	FieldRunpodActive,
 	FieldCreatedAt,
 	FieldUpdatedAt,
 }
@@ -74,8 +68,6 @@ var (
 	DefaultIsDefault bool
 	// DefaultIsHidden holds the default value on creation for the "is_hidden" field.
 	DefaultIsHidden bool
-	// DefaultRunpodActive holds the default value on creation for the "runpod_active" field.
-	DefaultRunpodActive bool
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
 	// DefaultUpdatedAt holds the default value on creation for the "updated_at" field.
@@ -112,16 +104,6 @@ func ByIsDefault(opts ...sql.OrderTermOption) OrderOption {
 // ByIsHidden orders the results by the is_hidden field.
 func ByIsHidden(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldIsHidden, opts...).ToFunc()
-}
-
-// ByRunpodEndpoint orders the results by the runpod_endpoint field.
-func ByRunpodEndpoint(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldRunpodEndpoint, opts...).ToFunc()
-}
-
-// ByRunpodActive orders the results by the runpod_active field.
-func ByRunpodActive(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldRunpodActive, opts...).ToFunc()
 }
 
 // ByCreatedAt orders the results by the created_at field.

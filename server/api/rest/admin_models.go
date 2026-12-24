@@ -245,28 +245,24 @@ func (c *RestAPI) HandleDeleteSchedulerForAdmin(w http.ResponseWriter, r *http.R
 }
 
 type AdminUpscaleModel struct {
-	ID                uuid.UUID `json:"id"`
-	NameInWorker      string    `json:"name_in_worker"`
-	IsActive          bool      `json:"is_active"`
-	IsDefault         bool      `json:"is_default"`
-	IsHidden          bool      `json:"is_hidden"`
-	HasRunpodEndpoint bool      `json:"has_runpod_endpoint"`
-	RunpodActive      bool      `json:"runpod_active"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID           uuid.UUID `json:"id"`
+	NameInWorker string    `json:"name_in_worker"`
+	IsActive     bool      `json:"is_active"`
+	IsDefault    bool      `json:"is_default"`
+	IsHidden     bool      `json:"is_hidden"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 func toAdminUpscaleModel(m *ent.UpscaleModel) AdminUpscaleModel {
 	return AdminUpscaleModel{
-		ID:                m.ID,
-		NameInWorker:      m.NameInWorker,
-		IsActive:          m.IsActive,
-		IsDefault:         m.IsDefault,
-		IsHidden:          m.IsHidden,
-		HasRunpodEndpoint: m.RunpodEndpoint != nil && *m.RunpodEndpoint != "",
-		RunpodActive:      m.RunpodActive,
-		CreatedAt:         m.CreatedAt,
-		UpdatedAt:         m.UpdatedAt,
+		ID:           m.ID,
+		NameInWorker: m.NameInWorker,
+		IsActive:     m.IsActive,
+		IsDefault:    m.IsDefault,
+		IsHidden:     m.IsHidden,
+		CreatedAt:    m.CreatedAt,
+		UpdatedAt:    m.UpdatedAt,
 	}
 }
 
