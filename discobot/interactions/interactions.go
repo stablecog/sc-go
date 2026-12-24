@@ -6,7 +6,6 @@ import (
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/s3"
 	"github.com/bwmarrin/discordgo"
-	"github.com/hibiken/asynq"
 	"github.com/stablecog/sc-go/database"
 	"github.com/stablecog/sc-go/database/repository"
 	"github.com/stablecog/sc-go/discobot/domain"
@@ -31,7 +30,6 @@ func NewDiscordInteractionWrapper(
 	track *analytics.AnalyticsService,
 	LoginInteractionMap *shared.SyncMap[*LoginInteraction],
 	MQClient queue.MQClient,
-	AsynqClient *asynq.Client,
 ) *DiscordInteractionWrapper {
 	// Setup S3 Client
 	region := utils.GetEnv().S3Img2ImgRegion
@@ -76,7 +74,6 @@ func NewDiscordInteractionWrapper(
 			MQClient:       MQClient,
 			S3Img:          s3ClientImg,
 			S3:             s3Client,
-			AsynqClient:    AsynqClient,
 		},
 		Clip: clip.NewClipService(redis, safetyChecker),
 		Repo: repo,

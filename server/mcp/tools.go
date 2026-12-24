@@ -306,10 +306,6 @@ type unbanDomainsInput struct {
 	Domains []string `json:"domains" jsonschema:"Email domains, e.g. tempmail.com"`
 }
 
-type setBackendInput struct {
-	Backend string `json:"backend" jsonschema:"sc-worker runs generations on Stablecog's own workers, runpod-serverless on RunPod"`
-}
-
 type statsInput struct {
 	Hours int `json:"hours,omitempty" jsonschema:"Length of the activity window in hours, 1 to 2160, default 24"`
 }
@@ -319,7 +315,6 @@ type updateModelInput struct {
 	IsActive              *bool    `json:"is_active,omitempty" jsonschema:"Whether the model can be used for new generations"`
 	IsHidden              *bool    `json:"is_hidden,omitempty" jsonschema:"Whether the model is hidden from the model picker"`
 	IsDefault             *bool    `json:"is_default,omitempty" jsonschema:"Make this the default model. Setting true clears the flag on every other model."`
-	RunpodActive          *bool    `json:"runpod_active,omitempty" jsonschema:"Whether this model's generations go to its RunPod endpoint"`
 	DisplayWeight         *int     `json:"display_weight,omitempty" jsonschema:"Ordering weight in the model picker; higher comes first"`
 	ShortName             *string  `json:"short_name,omitempty" jsonschema:"Short display name"`
 	DefaultSchedulerID    string   `json:"default_scheduler_id,omitempty" jsonschema:"ID of the scheduler used when a request names none (see list-schedulers); it is added to the compatible schedulers"`
@@ -475,17 +470,13 @@ func allTools() []*tool {
 			"User totals (users, subscribers, banned), all time output counters, and activity over the last hours: new and active users, generations/upscales/voiceovers by status, top failure reasons, generations per model and via the API, and average queue and generation time.",
 			http.MethodGet, "/v1/admin/stats", superAdmin(), intRange("hours", 1, 2160)),
 		define[noInput]("get-system-health", "Get system health",
-			"The active generation backend, sc-worker health, queue length and age, generations/upscales/voiceovers in flight, and the health of every RunPod endpoint.",
+			"Worker health, queue length and age, and generations/upscales/voiceovers in flight.",
 			http.MethodGet, "/v1/admin/system/health", superAdmin()),
-		define[setBackendInput]("set-generation-backend", "Set generation backend",
-			"Switch where generations run. Takes effect for new generations at once. Confirm with the user before calling.",
-			http.MethodPost, "/v1/admin/system/change-backend",
-			write(), idempotent(), superAdmin(), enum("backend", "sc-worker", "runpod-serverless")),
 		define[noInput]("list-generation-models", "List generation models",
-			"Every generation model, hidden and inactive ones included, with its flags, RunPod routing and display weight.",
+			"Every generation model, hidden and inactive ones included, with its flags and display weight.",
 			http.MethodGet, "/v1/admin/models", superAdmin()),
 		define[updateModelInput]("update-generation-model", "Update generation model",
-			"Change a generation model's is_active, is_hidden, is_default, runpod_active, display_weight, short_name, default size and steps, default scheduler or compatible schedulers. Only the fields passed change. Other server instances pick it up within 15 seconds.",
+			"Change a generation model's is_active, is_hidden, is_default, display_weight, short_name, default size and steps, default scheduler or compatible schedulers. Only the fields passed change. Other server instances pick it up within 15 seconds.",
 			http.MethodPut, "/v1/admin/models", write(), idempotent(), superAdmin(), uuidFormat("model_id", "default_scheduler_id", "scheduler_ids"),
 			intRange("default_width", 64, 4096), intRange("default_height", 64, 4096), intRange("default_inference_steps", 1, 500)),
 		define[createModelInput]("create-generation-model", "Create generation model",
@@ -514,7 +505,7 @@ func allTools() []*tool {
 			"Delete a scheduler nothing uses. It is refused while any model lists it or any generation was made with it, since deleting it would delete those generations; take it off the models with update-generation-model first. The default scheduler can't be deleted. Confirm with the user before calling.",
 			http.MethodDelete, "/v1/admin/schedulers", destructive(), superAdmin(), uuidFormat("scheduler_id")),
 		define[noInput]("list-upscale-models", "List upscale models",
-			"Every upscale model, hidden and inactive ones included, with its flags and RunPod routing.",
+			"Every upscale model, hidden and inactive ones included, with its flags.",
 			http.MethodGet, "/v1/admin/upscale-models", superAdmin()),
 		define[createUpscaleModelInput]("create-upscale-model", "Create upscale model",
 			"Add an upscale model. It starts active but hidden, so it can be tried by its ID before it is listed. The worker must already serve name_in_worker, or its jobs fail. Other server instances pick it up within 15 seconds.",

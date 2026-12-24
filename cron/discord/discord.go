@@ -75,8 +75,6 @@ func (d *DiscordHealthTracker) SendDiscordNotificationIfNeeded(
 	generations []*ent.Generation,
 	lastGenerationTime time.Time,
 	lastSuccessfulGenerationTime time.Time,
-	isRunpodServerlessActive bool,
-	runpodServerlessErr error,
 	healthErr error,
 	asOf time.Time,
 ) error {
@@ -120,8 +118,6 @@ func (d *DiscordHealthTracker) SendDiscordNotificationIfNeeded(
 		generations,
 		lastGenerationTime,
 		lastSuccessfulGenerationTime,
-		isRunpodServerlessActive,
-		runpodServerlessErr,
 		healthErr,
 		asOf,
 	)
@@ -163,8 +159,6 @@ func getDiscordWebhookBody(
 	generations []*ent.Generation,
 	lastGenerationTime time.Time,
 	lastSuccessfulGenerationTime time.Time,
-	isRunpodServerlessActive bool,
-	runpodServerlessErr error,
 	healthErr error,
 	asOf time.Time,
 ) models.DiscordWebhookBody {
@@ -197,12 +191,6 @@ func getDiscordWebhookBody(
 		content = &mentionStr
 	}
 
-	isRunpodServerlessActiveStr := "⚪️ Inactive"
-
-	if isRunpodServerlessActive {
-		isRunpodServerlessActiveStr = "🟢 Active"
-	}
-
 	body := models.DiscordWebhookBody{
 		Content: content,
 		Embeds: []models.DiscordWebhookEmbed{
@@ -225,10 +213,6 @@ func getDiscordWebhookBody(
 						Name:  "Last Successful Generation",
 						Value: fmt.Sprintf("```%s```", utils.RelativeTimeStrFrom(lastSuccessfulGenerationTime, asOf)),
 					},
-					{
-						Name:  "Runpod Serverless Status",
-						Value: fmt.Sprintf("```%s```", isRunpodServerlessActiveStr),
-					},
 				},
 				Footer: models.DiscordWebhookEmbedFooter{
 					Text: asOf.Format(time.RFC1123),
@@ -242,13 +226,6 @@ func getDiscordWebhookBody(
 		body.Embeds[0].Fields = append(body.Embeds[0].Fields, models.DiscordWebhookField{
 			Name:  "Health Check Error",
 			Value: fmt.Sprintf("```%s```", healthErr.Error()),
-		})
-	}
-
-	if runpodServerlessErr != nil {
-		body.Embeds[0].Fields = append(body.Embeds[0].Fields, models.DiscordWebhookField{
-			Name:  "Runpod Serverless Error",
-			Value: fmt.Sprintf("```%s```", runpodServerlessErr.Error()),
 		})
 	}
 

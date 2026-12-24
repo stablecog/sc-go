@@ -7,7 +7,6 @@ use (
 	./discobot
 	./language
 	./log
-	./quecon
 	./server
 	./shared
 	./uploadapi

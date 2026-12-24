@@ -1,14 +1,10 @@
 package rest
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/go-chi/render"
@@ -261,40 +257,22 @@ func (c *RestAPI) HandleGetStatsForAdmin(w http.ResponseWriter, r *http.Request)
 	render.JSON(w, r, res)
 }
 
-type AdminRunpodModelHealth struct {
-	Healthy bool                  `json:"healthy"`
-	Error   string                `json:"error,omitempty"`
-	Health  *RunpodHealthResponse `json:"health,omitempty"`
-}
-
 type AdminSystemHealthResponse struct {
-	Backend             shared.BackendType                `json:"backend"`
-	ScWorkerHealthy     bool                              `json:"sc_worker_healthy"`
-	QueueLength         int                               `json:"queue_length"`
-	OldestQueuedAt      *time.Time                        `json:"oldest_queued_at,omitempty"`
-	RedisStreamLength   int64                             `json:"redis_stream_length"`
-	GenerationsInFlight int                               `json:"generations_in_flight"`
-	UpscalesInFlight    int                               `json:"upscales_in_flight"`
-	VoiceoversInFlight  int                               `json:"voiceovers_in_flight"`
-	RunpodModels        map[string]AdminRunpodModelHealth `json:"runpod_models"`
+	ScWorkerHealthy     bool       `json:"sc_worker_healthy"`
+	QueueLength         int        `json:"queue_length"`
+	OldestQueuedAt      *time.Time `json:"oldest_queued_at,omitempty"`
+	RedisStreamLength   int64      `json:"redis_stream_length"`
+	GenerationsInFlight int        `json:"generations_in_flight"`
+	UpscalesInFlight    int        `json:"upscales_in_flight"`
+	VoiceoversInFlight  int        `json:"voiceovers_in_flight"`
 }
 
-// HTTP GET - generation backend, worker health, queue depth and RunPod health
+// HTTP GET - worker health, queue depth and work in flight
 func (c *RestAPI) HandleSystemHealthForAdmin(w http.ResponseWriter, r *http.Request) {
 	if user, email := c.GetUserIDAndEmailIfAuthenticated(w, r); user == nil || email == "" {
 		return
 	}
-	res := AdminSystemHealthResponse{Backend: shared.BackendScWorker, RunpodModels: map[string]AdminRunpodModelHealth{}}
-
-	runpodActive, err := c.Repo.IsRunpodServerlessActive()
-	if err != nil {
-		log.Error("Error checking runpod serverless status", "err", err)
-		responses.ErrInternalServerError(w, r, "An unknown error has occurred")
-		return
-	}
-	if runpodActive {
-		res.Backend = shared.BackendRunpodServerless
-	}
+	res := AdminSystemHealthResponse{}
 	status, err := c.Redis.GetWorkerHealth()
 	res.ScWorkerHealthy = err == nil && status == shared.HEALTHY
 
@@ -324,54 +302,8 @@ func (c *RestAPI) HandleSystemHealthForAdmin(w http.ResponseWriter, r *http.Requ
 		res.VoiceoversInFlight = len(voiceovers)
 	}
 
-	// RunPod endpoints are asked in parallel, each with its own timeout, and
-	// one failing does not fail the rest.
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	for _, m := range shared.GetCache().GetAllGenerationModels() {
-		if m.RunpodEndpoint == nil || *m.RunpodEndpoint == "" {
-			continue
-		}
-		wg.Add(1)
-		go func(name, endpoint string) {
-			defer wg.Done()
-			health := c.runpodHealth(r.Context(), endpoint)
-			mu.Lock()
-			res.RunpodModels[name] = health
-			mu.Unlock()
-		}(m.NameInWorker, *m.RunpodEndpoint)
-	}
-	wg.Wait()
-
 	render.Status(r, http.StatusOK)
 	render.JSON(w, r, res)
-}
-
-func (c *RestAPI) runpodHealth(ctx context.Context, endpoint string) AdminRunpodModelHealth {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/health", nil)
-	if err != nil {
-		return AdminRunpodModelHealth{Error: "invalid endpoint"}
-	}
-	req.Header.Set("Authorization", "Bearer "+utils.GetEnv().RunpodApiToken)
-	client := c.Client
-	if client == nil {
-		client = http.DefaultClient
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return AdminRunpodModelHealth{Error: "endpoint did not answer"}
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return AdminRunpodModelHealth{Error: fmt.Sprintf("endpoint answered %d", resp.StatusCode)}
-	}
-	var health RunpodHealthResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&health); err != nil {
-		return AdminRunpodModelHealth{Error: "endpoint answered invalid json"}
-	}
-	return AdminRunpodModelHealth{Healthy: health.Workers.Unhealthy == 0, Health: &health}
 }
 
 type AdminGenerationModel struct {
@@ -381,8 +313,6 @@ type AdminGenerationModel struct {
 	IsActive              bool      `json:"is_active"`
 	IsDefault             bool      `json:"is_default"`
 	IsHidden              bool      `json:"is_hidden"`
-	HasRunpodEndpoint     bool      `json:"has_runpod_endpoint"`
-	RunpodActive          bool      `json:"runpod_active"`
 	DisplayWeight         int32     `json:"display_weight"`
 	DefaultWidth          int32     `json:"default_width"`
 	DefaultHeight         int32     `json:"default_height"`
@@ -402,8 +332,6 @@ func toAdminGenerationModel(m *ent.GenerationModel) AdminGenerationModel {
 		IsActive:              m.IsActive,
 		IsDefault:             m.IsDefault,
 		IsHidden:              m.IsHidden,
-		HasRunpodEndpoint:     m.RunpodEndpoint != nil && *m.RunpodEndpoint != "",
-		RunpodActive:          m.RunpodActive,
 		DisplayWeight:         m.DisplayWeight,
 		DefaultWidth:          m.DefaultWidth,
 		DefaultHeight:         m.DefaultHeight,
@@ -445,7 +373,6 @@ type UpdateGenerationModelRequest struct {
 	IsActive              *bool       `json:"is_active,omitempty"`
 	IsHidden              *bool       `json:"is_hidden,omitempty"`
 	IsDefault             *bool       `json:"is_default,omitempty"`
-	RunpodActive          *bool       `json:"runpod_active,omitempty"`
 	DisplayWeight         *int32      `json:"display_weight,omitempty"`
 	ShortName             *string     `json:"short_name,omitempty"`
 	DefaultSchedulerID    *uuid.UUID  `json:"default_scheduler_id,omitempty"`
@@ -456,7 +383,7 @@ type UpdateGenerationModelRequest struct {
 }
 
 // HTTP PUT - change a generation model's availability, visibility, default
-// flag, RunPod routing, display order, defaults or schedulers
+// flag, display order, defaults or schedulers
 func (c *RestAPI) HandleUpdateGenerationModelForAdmin(w http.ResponseWriter, r *http.Request) {
 	if user, email := c.GetUserIDAndEmailIfAuthenticated(w, r); user == nil || email == "" {
 		return
@@ -469,7 +396,7 @@ func (c *RestAPI) HandleUpdateGenerationModelForAdmin(w http.ResponseWriter, r *
 		responses.ErrBadRequest(w, r, "model_id is required", "")
 		return
 	}
-	if req.IsActive == nil && req.IsHidden == nil && req.IsDefault == nil && req.RunpodActive == nil && req.DisplayWeight == nil &&
+	if req.IsActive == nil && req.IsHidden == nil && req.IsDefault == nil && req.DisplayWeight == nil &&
 		req.ShortName == nil && req.DefaultSchedulerID == nil && req.SchedulerIDs == nil &&
 		req.DefaultWidth == nil && req.DefaultHeight == nil && req.DefaultInferenceSteps == nil {
 		responses.ErrBadRequest(w, r, "nothing to update", "pass at least one field to change")
@@ -495,7 +422,6 @@ func (c *RestAPI) HandleUpdateGenerationModelForAdmin(w http.ResponseWriter, r *
 		IsActive:              req.IsActive,
 		IsHidden:              req.IsHidden,
 		IsDefault:             req.IsDefault,
-		RunpodActive:          req.RunpodActive,
 		DisplayWeight:         req.DisplayWeight,
 		ShortName:             req.ShortName,
 		DefaultSchedulerID:    req.DefaultSchedulerID,

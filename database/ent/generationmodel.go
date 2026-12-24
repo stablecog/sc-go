@@ -28,10 +28,6 @@ type GenerationModel struct {
 	IsDefault bool `json:"is_default,omitempty"`
 	// IsHidden holds the value of the "is_hidden" field.
 	IsHidden bool `json:"is_hidden,omitempty"`
-	// RunpodEndpoint holds the value of the "runpod_endpoint" field.
-	RunpodEndpoint *string `json:"runpod_endpoint,omitempty"`
-	// RunpodActive holds the value of the "runpod_active" field.
-	RunpodActive bool `json:"runpod_active,omitempty"`
 	// DisplayWeight holds the value of the "display_weight" field.
 	DisplayWeight int32 `json:"display_weight,omitempty"`
 	// DefaultSchedulerID holds the value of the "default_scheduler_id" field.
@@ -88,11 +84,11 @@ func (*GenerationModel) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case generationmodel.FieldDefaultSchedulerID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case generationmodel.FieldIsActive, generationmodel.FieldIsDefault, generationmodel.FieldIsHidden, generationmodel.FieldRunpodActive:
+		case generationmodel.FieldIsActive, generationmodel.FieldIsDefault, generationmodel.FieldIsHidden:
 			values[i] = new(sql.NullBool)
 		case generationmodel.FieldDisplayWeight, generationmodel.FieldDefaultWidth, generationmodel.FieldDefaultHeight, generationmodel.FieldDefaultInferenceSteps:
 			values[i] = new(sql.NullInt64)
-		case generationmodel.FieldNameInWorker, generationmodel.FieldShortName, generationmodel.FieldRunpodEndpoint:
+		case generationmodel.FieldNameInWorker, generationmodel.FieldShortName:
 			values[i] = new(sql.NullString)
 		case generationmodel.FieldCreatedAt, generationmodel.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -148,19 +144,6 @@ func (gm *GenerationModel) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field is_hidden", values[i])
 			} else if value.Valid {
 				gm.IsHidden = value.Bool
-			}
-		case generationmodel.FieldRunpodEndpoint:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field runpod_endpoint", values[i])
-			} else if value.Valid {
-				gm.RunpodEndpoint = new(string)
-				*gm.RunpodEndpoint = value.String
-			}
-		case generationmodel.FieldRunpodActive:
-			if value, ok := values[i].(*sql.NullBool); !ok {
-				return fmt.Errorf("unexpected type %T for field runpod_active", values[i])
-			} else if value.Valid {
-				gm.RunpodActive = value.Bool
 			}
 		case generationmodel.FieldDisplayWeight:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -265,14 +248,6 @@ func (gm *GenerationModel) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("is_hidden=")
 	builder.WriteString(fmt.Sprintf("%v", gm.IsHidden))
-	builder.WriteString(", ")
-	if v := gm.RunpodEndpoint; v != nil {
-		builder.WriteString("runpod_endpoint=")
-		builder.WriteString(*v)
-	}
-	builder.WriteString(", ")
-	builder.WriteString("runpod_active=")
-	builder.WriteString(fmt.Sprintf("%v", gm.RunpodActive))
 	builder.WriteString(", ")
 	builder.WriteString("display_weight=")
 	builder.WriteString(fmt.Sprintf("%v", gm.DisplayWeight))

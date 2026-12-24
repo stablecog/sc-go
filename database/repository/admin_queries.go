@@ -8,8 +8,8 @@ import (
 	"github.com/stablecog/sc-go/database/ent"
 	"github.com/stablecog/sc-go/database/ent/apitoken"
 	"github.com/stablecog/sc-go/database/ent/generation"
-	"github.com/stablecog/sc-go/database/ent/generationoutput"
 	"github.com/stablecog/sc-go/database/ent/generationmodel"
+	"github.com/stablecog/sc-go/database/ent/generationoutput"
 	"github.com/stablecog/sc-go/database/ent/upscale"
 	"github.com/stablecog/sc-go/database/ent/user"
 	"github.com/stablecog/sc-go/database/ent/voiceover"
@@ -336,7 +336,6 @@ type UpdateGenerationModelInput struct {
 	IsActive      *bool
 	IsHidden      *bool
 	IsDefault     *bool
-	RunpodActive  *bool
 	DisplayWeight *int32
 	ShortName     *string
 	// DefaultSchedulerID is always added to the compatible schedulers.
@@ -371,9 +370,6 @@ func (r *Repository) UpdateGenerationModel(id uuid.UUID, input *UpdateGeneration
 		}
 		if input.IsDefault != nil {
 			update.SetIsDefault(*input.IsDefault)
-		}
-		if input.RunpodActive != nil {
-			update.SetRunpodActive(*input.RunpodActive)
 		}
 		if input.DisplayWeight != nil {
 			update.SetDisplayWeight(*input.DisplayWeight)

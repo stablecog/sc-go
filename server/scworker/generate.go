@@ -14,7 +14,6 @@ import (
 	"github.com/aws/aws-sdk-go/aws/awserr"
 	"github.com/aws/aws-sdk-go/service/s3"
 	"github.com/google/uuid"
-	"github.com/hibiken/asynq"
 	"github.com/stablecog/sc-go/database/ent"
 	"github.com/stablecog/sc-go/database/ent/upscale"
 	"github.com/stablecog/sc-go/database/enttypes"
@@ -392,16 +391,6 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 
 	modelName := model.NameInWorker
 
-	useRunpod := ShouldUseRunpodGenerate(model, w.Redis)
-	// The tester account always probes the main SC worker. During a Runpod
-	// failover every real generation routes to Runpod, so a tester generation
-	// that followed the same flag could never tell whether the main worker
-	// recovered (or that it's still down) — the health check would just be
-	// measuring Runpod. Forcing the MQ path keeps the probe meaningful.
-	if isTester {
-		useRunpod = false
-	}
-
 	// Format prompts
 	generateReq.Prompt = utils.FormatPrompt(generateReq.Prompt)
 	generateReq.NegativePrompt = utils.FormatPrompt(generateReq.NegativePrompt)
@@ -442,7 +431,7 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 		// translation and the NSFW/banned-prompt checks for it: they call external
 		// services (translator, moderation API, CLIP), and an outage in any of
 		// them would fail the synthetic generation and get misattributed to the
-		// worker, triggering a false failover.
+		// worker, marking a healthy worker UNHEALTHY.
 		translatedPrompt := generateReq.Prompt
 		translatedNegativePrompt := generateReq.NegativePrompt
 		if !isTester {
@@ -638,7 +627,6 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 			WebhookEventsFilter: []requests.CogEventFilter{requests.CogEventFilterStart, requests.CogEventFilterStart},
 			WebhookUrl:          fmt.Sprintf("%s/v1/worker/webhook", utils.GetEnv().PublicApiUrl),
 			Input: requests.BaseCogRequest{
-				WebhookPrivateUrl:      fmt.Sprintf("%s/v1/worker/webhook", utils.GetEnv().PrivateApiUrl),
 				SkipSafetyChecker:      true,
 				SkipTranslation:        true,
 				WasAutoSubmitted:       generateReq.WasAutoSubmitted,
@@ -671,7 +659,6 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 				InitImageUrl:           signedInitImageUrl,
 				MaskImageUrl:           signedMaskImageUrl,
 				PromptStrength:         generateReq.PromptStrength,
-				RunpodEndpoint:         model.RunpodEndpoint,
 			},
 		}
 		if !isTester {
@@ -720,40 +707,10 @@ func (w *SCWorker) CreateGeneration(source enttypes.SourceType,
 			return err
 		}
 
-		if !useRunpod {
-			err = w.MQClient.Publish(queueId, cogReqBody, queuePriority)
-			if err != nil {
-				log.Error("Failed to write request %s to exchange: %v", queueId, err)
-				return err
-			}
-		} else {
-			// use QueCon internal queue
-			queueName := shared.QueueByPriority(queuePriority)
-			// Enqueue task with priority
-			opts := []asynq.Option{
-				asynq.MaxRetry(3),
-				asynq.TaskID(requestId.String()), // Unique Task ID
-				asynq.Queue(queueName),           // Queue name
-			}
-
-			// Create payload
-			rpInput := requests.RunpodInput{
-				Input: cogReqBody.Input,
-			}
-			payload, err := json.Marshal(rpInput)
-			if err != nil {
-				log.Error("Error marshalling runpod payload", "err", err)
-				return err
-			}
-
-			_, err = w.AsynqClient.Enqueue(asynq.NewTask(
-				shared.ASYNQ_TASK_GENERATE,
-				payload,
-			), opts...)
-			if err != nil {
-				log.Error("Failed to enqueue task", "err", err)
-				return err
-			}
+		err = w.MQClient.Publish(queueId, cogReqBody, queuePriority)
+		if err != nil {
+			log.Error("Failed to write request %s to exchange: %v", queueId, err)
+			return err
 		}
 
 		w.QueueThrottler.IncrementBy(1, fmt.Sprintf("g:%s", user.ID.String()))

@@ -1461,3 +1461,7 @@ WHERE
     AND (upscaled_image_path IS NULL OR upscaled_image_path = '');
 
 CREATE INDEX idx_prompts_text_type ON prompts(text, type);
+
+-- Remove RunPod
+alter table public.generation_models drop column runpod_endpoint, drop column runpod_active;
+alter table public.upscale_models drop column runpod_endpoint, drop column runpod_active;

@@ -769,7 +769,7 @@ func TestReadToolsAnswer(t *testing.T) {
 		{"list-credit-types", nil, `[`},
 		{"search-banned-domains", map[string]any{"search": "mail"}, `"domains"`},
 		{"get-stats", map[string]any{"hours": 48}, `"activity"`},
-		{"get-system-health", nil, `"backend"`},
+		{"get-system-health", nil, `"sc_worker_healthy"`},
 		{"list-generation-models", nil, `"models"`},
 		{"list-schedulers", nil, repository.MOCK_SCHEDULER_ID},
 		{"list-upscale-models", nil, repository.MOCK_UPSCALE_MODEL_ID},

@@ -10,10 +10,9 @@ import (
 )
 
 type SCEnv struct {
-	Production    bool   `env:"PRODUCTION" envDefault:"false"`
-	Port          int    `env:"PORT" envDefault:"8000"`
-	PublicApiUrl  string `env:"PUBLIC_API_URL" envDefault:"http://localhost:8000"` // Used for thing such as, building the webhook URL for sc-worker to send results to
-	PrivateApiUrl string `env:"PRIVATE_API_URL" envDefault:"http://localhost:13337"`
+	Production   bool   `env:"PRODUCTION" envDefault:"false"`
+	Port         int    `env:"PORT" envDefault:"8000"`
+	PublicApiUrl string `env:"PUBLIC_API_URL" envDefault:"http://localhost:8000"` // Used for thing such as, building the webhook URL for sc-worker to send results to
 	// Admin MCP server and its OAuth authorization server
 	OAuthIssuerUrl string `env:"OAUTH_ISSUER_URL"`                           // Public origin of this API, e.g. https://api.stablecog.com. Falls back to PUBLIC_API_URL
 	WebUrl         string `env:"WEB_URL" envDefault:"https://stablecog.com"` // Origin of the web app, which serves the OAuth consent page
@@ -112,8 +111,6 @@ type SCEnv struct {
 	ScWorkerTesterApiKey string `env:"SC_WORKER_TESTER_API_KEY" envDefault:""` // SC Worker Tester API Key
 	ClipApiUrl           string `env:"CLIP_API_URL"`                           // Clip API URL
 	ClipApiAuthToken     string `env:"CLIP_API_AUTH_TOKEN"`                    // Clip API Auth Token
-	// Runpod Serverless
-	RunpodApiToken string `env:"RUNPOD_API_TOKEN"` // Runpod API Token
 }
 
 // The package-level instance and its initialization controls.
